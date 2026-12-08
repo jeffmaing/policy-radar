@@ -1014,11 +1014,10 @@
   }
 
   /* ---------- 版本、路由、整体渲染 ---------- */
+  /* 2026-12-08 起只有一个版本（内部版全功能），data-view-btn / 对外版的切换随用户要求去掉；isClient() 恒为假 */
   function setVersion(v) {
-    state.version = v;
-    document.documentElement.setAttribute("data-view", v);
-    $$("[data-view-btn]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-view-btn") === v ? "true" : "false"); });
-    store("pr-view", v);
+    state.version = "internal";
+    document.documentElement.setAttribute("data-view", "internal");
   }
   function renderAll() {
     if (state.tab === "sel" && !state.selected.length) state.tab = "all";
@@ -1071,11 +1070,11 @@
     loadManual(); loadUI();
     var asof = $("#asof");
     asof.textContent = D.asOf; asof.setAttribute("datetime", D.asOf);
-    setVersion(store("pr-view") === "client" ? "client" : "internal");
+    setVersion("internal");
     onRoute();
 
     document.addEventListener("click", function (e) {
-      var t = e.target.closest("[data-tab],[data-clear-sel],[data-caret],[data-open-sheet],[data-table-copy],[data-exp],[data-fmt],[data-view-btn],[data-form],[data-cancel],[data-edit],[data-del],[data-backup],[data-back],[data-clear-q],[data-clear-only],[data-more],#q-clear");
+      var t = e.target.closest("[data-tab],[data-clear-sel],[data-caret],[data-open-sheet],[data-table-copy],[data-exp],[data-fmt],[data-form],[data-cancel],[data-edit],[data-del],[data-backup],[data-back],[data-clear-q],[data-clear-only],[data-more],#q-clear");
       /* 点在勾选框周围的空白上也算点勾选框（手机上指头按不准 20 像素的小方块） */
       var cell = e.target.closest("td.c-sel");
       if (cell) {
@@ -1106,8 +1105,6 @@
         else if (act === "pdf") printSheet(node);
         else if (act === "copy") copyText(tableText(selectedModels()), "已复制 " + state.selected.length + " 款车型的表格。");
       }
-      /* 切换版本要重画：对外版不列还没查到的品牌，光靠样式藏不住 */
-      else if (t.hasAttribute("data-view-btn")) { setVersion(t.getAttribute("data-view-btn")); renderAll(); }
       else if (t.hasAttribute("data-form")) { state.formOpen = t.getAttribute("data-form"); state.editId = null; renderMain(true); focusForm(); }
       else if (t.hasAttribute("data-cancel")) { state.formOpen = null; state.editId = null; renderMain(true); }
       else if (t.hasAttribute("data-more")) {          /* 卡片里收起的其余条目：就地展开、收起，不重画（不打断阅读位置） */
