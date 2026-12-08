@@ -1,0 +1,28 @@
+# 内部工作文件：采集脚本、原始抓取、人工整理——只在本机，不随站点发布
+data/raw/
+data/hand/
+data/site-browser-pages.jsonl
+data/site-browser.jsonl
+data/site-probe.json
+tools/
+ref/
+ref-board.html
+.video_agent/
+
+# 旧版原型和过时的说明文档
+calendar.html
+app.js
+data.js
+styles.css
+page.css
+page.js
+framework.html
+README.md
+DESIGN.md
+PRODUCT.md
+
+.DS_Store
+.v2c/
+.impeccable/
+.mimosa/
+.zcode/

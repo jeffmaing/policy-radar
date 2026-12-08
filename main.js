@@ -1,0 +1,1297 @@
+/* 全系车型商务政策速览 · 页面逻辑（第二版）
+ * 骨架套行情数据表：顶栏搜索 → 页签（全部车型 / 已选车型）→ 工具条 → 左侧阵营与品牌栏 + 数据表。
+ * 读四份数据：policy-data.js（重点车型的详细条目、品牌级政策、出处、说明）；lineups.js（已有官网清单的品牌的全系车型、政策包）；
+ * brands.js（主流品牌登记表：阵营、10 月销量）；data/autohome-lineups.json（其余品牌的在售车系，只用来搭骨架，标“待采集”）。
+ * 排法：查得着的品牌在前、车型全部展开；查不着的在后、折叠成一段。阵营里的品牌、阵营本身都是这个顺序（orderAll）。
+ * 页面上只放数据，不放说明。在总表里勾选车型，点“生成分享表”得到一张对比表：下载图片、导出 PDF、复制表格。
+ * 内部版 / 对外版用同一份数据（对外版不露还没采集的品牌）；人工填写存在本机浏览器里，可以导出、导入备份。
+ */
+(function () {
+  "use strict";
+
+  var D = window.POLICY_DATA;
+  /* 六类政策，列的次序就是这个：新购权益、再购权益（复购、增购）、好友推荐、金融方案、置换补贴、会员积分。
+   * 好友推荐一类写清推荐人、被推荐人各得什么；推荐类的内容不再混进“再购权益”或“会员积分”。 */
+  var TYPE_ORDER = ["new", "repurchase", "referral", "finance", "tradein", "points"];
+  var NCols = TYPE_ORDER.length + 4;   /* 总表一共几列：勾选、车型、指导价 + 六类政策 + 级别；品牌行要盖满这一行 */
+  var MANUAL_KEY = "pr-manual-v1";
+  var UI_KEY = "pr-ui-v2";
+  var COLS = '<colgroup><col style="width:44px"><col style="width:230px"><col style="width:104px"><col><col><col><col><col><col><col style="width:92px"></colgroup>';
+
+  var state = {
+    route: { view: "table", brand: "all", camp: "all", id: null },   // view: table 总表 | detail 车型详情
+    tab: "all",            // all 全部车型 | sel 已选车型
+    q: "",                 // 搜索词（小写、单空格分隔）
+    only: false,           // 只看有政策的
+    version: "internal",   // internal 内部版 | client 对外版
+    manual: [],
+    formOpen: null,
+    editId: null,
+    selected: [],          // 勾选的车型编号
+    open: {},              // 左栏展开的品牌
+    sheetTitle: "",
+    fmt: "",               // 分享表版式：wide 横版对比表 | tall 竖版长图（空 = 还没定，打开时按屏幕宽窄取默认）
+    stripFor: null,        // 品牌条上次对准的位置，变了才把它滚到可见处
+    backScroll: 0
+  };
+  var loadFailed = false;   // data/autohome-lineups.json 没读到（比如直接双击打开网页时）
+  var AH_URL = "https://car.autohome.com.cn/price/";
+
+  /* ---------- 小工具 ---------- */
+  function esc(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  function $(sel, root) { return (root || document).querySelector(sel); }
+  function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+  function store(key, value) {
+    try {
+      if (value === undefined) return localStorage.getItem(key);
+      localStorage.setItem(key, value);
+    } catch (e) { return null; }
+  }
+  function list(x) { return x ? (Array.isArray(x) ? x : [x]) : []; }
+  function isClient() { return state.version === "client"; }
+  function model(id) { for (var i = 0; i < D.models.length; i++) if (D.models[i].id === id) return D.models[i]; return null; }
+  function brand(id) { for (var i = 0; i < D.brands.length; i++) if (D.brands[i].id === id) return D.brands[i]; return null; }
+  function modelsOf(bid) { return D.models.filter(function (m) { return m.brand === bid; }); }
+  function clone(p) { var q = {}; Object.keys(p).forEach(function (k) { q[k] = p[k]; }); return q; }
+  function uniq(arr) { var seen = {}; return arr.filter(function (x) { if (seen[x]) return false; seen[x] = 1; return true; }); }
+  function displayName(m) { return m.lineupName || m.name; }
+  function isSel(m) { return state.selected.indexOf(m.id) >= 0; }
+  function selectedModels() { return D.models.filter(function (m) { return isSel(m) && !(isClient() && m.pending); }); }
+  function norm(s) { return String(s || "").trim().toLowerCase().replace(/\s+/g, " "); }
+  function lines(items) { return (items || []).map(function (t) { return "<li>" + esc(t) + "</li>"; }).join(""); }
+
+  /* ---------- 阵营、待采集、销量写法 ---------- */
+  function camp(id) { for (var i = 0; i < (D.camps || []).length; i++) if (D.camps[i].id === id) return D.camps[i]; return null; }
+  function brandsOfCamp(cid) { return D.brands.filter(function (b) { return b.camp === cid; }); }
+  function fmtNum(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ","); }
+  function salesText(n) { return n == null ? "—" : n >= 10000 ? (Math.round(n / 100) / 100) + " 万" : fmtNum(n); }
+
+  /* ---------- 排法：查得着的在前，查不着的在后 ----------
+   * 品牌分四档：0 有官网原文的政策；1 查到了一些，但只有经销商挂牌、媒体报道或待确认条目；2 还没开始查（待采集）；3 查过但都没有。
+   * 阵营按它里面最好的档排，同档保持原来的次序；阵营里的品牌先按档、再按 10 月名次。
+   * 查到了就自动排到前面去，所以人工填写以后要重排一次。 */
+  function tier(b) {
+    var ms = modelsOf(b.id), i, found = false, g;
+    for (i = 0; i < ms.length; i++) {
+      g = bucket(ms[i]);
+      if (!/^(has|todo)$/.test(g)) continue;
+      found = true;
+      g = gradeOf(ms[i]);
+      if (g === "A" || g === "AB") return 0;
+    }
+    return found ? 1 : b.pending ? 2 : 3;
+  }
+  function orderAll() {
+    var t = {}, pos = {}, campIdx = {}, campBest = {};
+    D.brands.forEach(function (b, i) { t[b.id] = b.tier = tier(b); pos[b.id] = i; });
+    (D.camps || []).forEach(function (c, i) { campIdx[c.id] = i; campBest[c.id] = 9; });
+    D.brands.forEach(function (b) { if (t[b.id] < campBest[b.camp]) campBest[b.camp] = t[b.id]; });
+    D.brands.sort(function (x, y) {
+      return campBest[x.camp] - campBest[y.camp] || campIdx[x.camp] - campIdx[y.camp] || t[x.id] - t[y.id] ||
+        (x.rank || 999) - (y.rank || 999) || pos[x.id] - pos[y.id];
+    });
+    if (D.camps) D.camps.sort(function (a, b) { return campBest[a.id] - campBest[b.id] || campIdx[a.id] - campIdx[b.id]; });
+  }
+
+  var ICON = {
+    chev: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"></path></svg>',
+    ext: '<svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h6.5V10M12.5 3.5 3.5 12.5"></path></svg>',
+    /* 级别前面的小图标：A 实心勾、B 圆点、媒体报道 虚线圈、待确认 感叹号、待采集 空心圈、— 一短横 */
+    gA: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"></circle><path d="M5.5 8.2l1.7 1.7 3.3-3.7"></path></svg>',
+    gB: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.6"></circle><circle cx="8" cy="8" r="1.7" fill="currentColor" stroke="none"></circle></svg>',
+    gM: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.2 2.2"><circle cx="8" cy="8" r="5.6"></circle></svg>',
+    gT: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="5.6"></circle><path d="M8 4.9v3.7M8 11.1h.01"></path></svg>',
+    gN: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 8h8"></path></svg>',
+    gP: '<svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="5.6"></circle></svg>'
+  };
+
+  /* ---------- 人工填写（只存在本机浏览器） ---------- */
+  function validManual(r) { return r && typeof r.id === "string" && !!r.scope && !!r.target && !!D.types[r.type] && !!r.title && !!r.value; }
+  function loadManual() {
+    try {
+      var s = localStorage.getItem(MANUAL_KEY), arr = s ? JSON.parse(s) : [];
+      state.manual = Array.isArray(arr) ? arr.filter(validManual) : [];
+    } catch (e) { state.manual = []; }
+  }
+  function saveManual() {
+    try { localStorage.setItem(MANUAL_KEY, JSON.stringify(state.manual)); return true; } catch (e) { return false; }
+  }
+  /* 人工填写增、改、删、导入以后都走这里：先写回本机存储，再重排、重画。返回有没有存下来 */
+  function manualChanged() { var ok = saveManual(); HAY = {}; orderAll(); renderAll(); return ok; }
+  function toPolicy(r) {
+    return {
+      manual: true, id: r.id, type: r.type, title: r.title, value: r.value,
+      status: D.status[r.status] ? r.status : "todo", when: r.when || "", brief: "",
+      quote: r.note ? [r.note] : [], kind: r.sourceKind || "其他",
+      grade: D.manualKinds[r.sourceKind] || "",
+      sourceNote: r.sourceNote || "", url: r.url || "", createdAt: r.createdAt || ""
+    };
+  }
+  function newId() {
+    var base = "m" + Date.now().toString(36), id = base, n = 2;
+    while (state.manual.some(function (r) { return r.id === id; })) id = base + "-" + n++;
+    return id;
+  }
+  function manualFor(scope, target) {
+    return state.manual.filter(function (r) { return r.scope === scope && r.target === target; }).map(toPolicy);
+  }
+  function today() {
+    var d = new Date(), p = function (n) { return (n < 10 ? "0" : "") + n; };
+    return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+  }
+
+  /* ---------- 一款车的政策从哪来 ----------
+   * 1. 车型自己的 policies；2. 政策包 bundles（同一套方案适用多个车型）；
+   * 3. 品牌级政策 brandPolicies（按 applies 判断适不适用）；4. 人工填写（车型的、品牌的）。 */
+  function appliesTo(p, m) {
+    var a = p.applies;
+    if (!a) return true;
+    var toks = [m.id];
+    if (m.imported) toks.push("imported");
+    if (a.only && !a.only.some(function (t) { return toks.indexOf(t) >= 0; })) return false;
+    if (a.exclude && a.exclude.some(function (t) { return toks.indexOf(t) >= 0; })) return false;
+    return true;
+  }
+  /* 官网购车方案页的脚注里写着整个方案的有效期（collected.json 里奔驰车型的 validity，按官网车型页路径对上）。
+   * 人工整理车型页时标了“车型页没有标有效期”的现行条目，拿它补上日期；置换客户的车辆保险支持另有起止日的，用那一个。人工已经写了日期的不动。 */
+  var NODATE = "没有标有效期";
+  function withValidity(m, q) {
+    var v = m.validity, s;
+    if (!v || !v.until || q.status !== "active" || q.when || String(q.brief || "").indexOf(NODATE) < 0) return q;
+    s = (q.title || "") + (q.value || "");
+    q.when = v.insurance && /置换/.test(s) && /保险/.test(s) ? v.insurance : v.until;
+    q.brief = "";
+    return q;
+  }
+  function bundlePolicies(m) {
+    var out = [];
+    (m.bundles || []).forEach(function (bid) {
+      var b = D.bundles[bid];
+      if (!b) return;
+      b.policies.forEach(function (p) {
+        var q = withValidity(m, clone(p));
+        q.bundle = bid; q.bundleName = b.name;
+        out.push(q);
+      });
+    });
+    return out;
+  }
+  function brandPoliciesOf(m) {
+    return ((D.brandPolicies || {})[m.brand] || []).filter(function (p) { return appliesTo(p, m); }).map(function (p) {
+      var q = clone(p); q.brandLevel = true; return q;
+    });
+  }
+  function brandManualOf(m) {
+    return manualFor("brand", m.brand).map(function (p) { p.brandLevel = true; return p; });
+  }
+  function ownPolicies(m) { return m.policies.map(function (p) { return withValidity(m, clone(p)); }).concat(bundlePolicies(m), manualFor("model", m.id)); }
+  function basePolicies(m) { return m.policies.map(function (p) { return withValidity(m, clone(p)); }).concat(bundlePolicies(m), brandPoliciesOf(m), brandManualOf(m)); }
+  function policiesOf(m) { return ownPolicies(m).concat(brandPoliciesOf(m), brandManualOf(m)); }
+
+  function noneLabel(m) { var L = (D.lineups || {})[m.brand] || {}; return (isClient() && L.noneLabelClient) || L.noneLabel || "官网未列"; }
+  function noneWhy(m) { var L = (D.lineups || {})[m.brand] || {}; return (isClient() && L.noneWhyClient) || L.noneWhy || "公开渠道里没有查到这款车型的政策。"; }
+
+  /* ---------- 级别 ----------
+   * 沿用调研口径：A = 官方（官网、App、通函），B = 经销商或直营门店确认。取每条现行政策的值和原话的出处；
+   * 只有媒体报道的记“媒体报道”；只有待确认条目的记“待确认”；什么都没有的记“—”。
+   * 还没开始采集的品牌（pending）记“待采集”，和“官网没列”分开。 */
+  var GRADE_LABEL = { A: "A", B: "B", AB: "A·B", media: "媒体报道", todo: "待确认", pending: "待采集", none: "—" };
+  function gradeOf(m) {
+    var pols = basePolicies(m).concat(manualFor("model", m.id));
+    var act = pols.filter(function (p) { return p.status === "active"; }), a = false, b = false, media = false;
+    if (!pols.length && m.pending) return "pending";
+    if (!act.length) return pols.some(function (p) { return p.status === "todo"; }) ? "todo" : "none";
+    act.forEach(function (p) {
+      if (p.manual) { if (p.grade === "A") a = true; else if (p.grade === "B") b = true; else media = true; return; }
+      [p.quoteSrc, p.src].forEach(function (id) {
+        var s = id && D.sources[id];
+        if (!s) return;
+        if (s.grade === "A") a = true; else if (s.grade === "B") b = true; else media = true;
+      });
+    });
+    if (a && b) return "AB";
+    if (a) return "A";
+    if (b) return "B";
+    return "media";
+  }
+  function bucket(m) { var g = gradeOf(m); return /^(A|B|AB|media)$/.test(g) ? "has" : g; }
+  var GRADE_ICON = { A: "gA", AB: "gA", B: "gB", media: "gM", todo: "gT", pending: "gP", none: "gN" };
+  function gradeHtml(g) { return '<span class="g g-' + g + '">' + ICON[GRADE_ICON[g]] + (g === "none" ? "" : GRADE_LABEL[g]) + "</span>"; }
+
+  /* ---------- 表里的格子 ----------
+   * 最早盯的 7 个车型在数据里手写了一览（matrix）；其余车型按政策自动汇总（含适用的品牌级政策），每格取各条政策的简短说法。
+   * 自动采集的条目里，质保、流量、救援这类 cell 是空串，不进格子（只在详情页里列），格子末尾用一句“另有 … 等 N 项权益”带过。
+   * 人工填写的现行政策补进对应的格子里。 */
+  var MX = {};
+  /* 自动汇总的格子太长时（一款车几个版本各有一套权益），在最近的一个分号处截断，后面的去车型详情页看 */
+  function capCell(s, n) {
+    n = n || 84;
+    if (s.length <= n) return s;
+    var i = s.lastIndexOf("；", n);
+    return (i > 24 ? s.slice(0, i) : s.slice(0, n - 1)) + "…";
+  }
+  function matrixOf(m) {
+    if (m.matrix) return m;
+    if (!MX[m.id]) {
+      var pols = basePolicies(m).filter(function (p) { return p.status !== "ended"; }), mx = {}, todo = [];
+      TYPE_ORDER.forEach(function (t) {
+        var ls = pols.filter(function (p) { return p.type === t; }), cells = [], live = false;
+        ls.forEach(function (p) {
+          if (p.status !== "active") return;
+          live = true;
+          var c = p.cell === undefined ? p.value : p.cell;
+          if (!c) return;
+          if (c.length > 60) c = c.slice(0, 58) + "…";
+          cells.push(c);
+        });
+        if (cells.length) mx[t] = capCell(uniq(cells).join("；"));
+        else if (t === "new" && m.perkNote && live) mx[t] = m.perkNote;
+        else { mx[t] = ls.length ? "待确认" : "—"; if (ls.length) todo.push(t); }
+      });
+      if (m.perkNote && mx.new && mx.new !== m.perkNote) mx.new = capCell(mx.new + "；另有 " + m.perkNote);
+      MX[m.id] = { matrix: mx, matrixTodo: todo };
+    }
+    return MX[m.id];
+  }
+  function cellsOf(m) {
+    var mx = matrixOf(m), out = { cells: {}, todo: mx.matrixTodo.slice() }, man = manualFor("model", m.id).concat(brandManualOf(m));
+    TYPE_ORDER.forEach(function (t) {
+      var v = mx.matrix[t] || "—", parts = (v === "—" || v === "待确认") ? [] : v.split("；"), i;
+      man.forEach(function (p) {
+        if (p.type === t && p.status === "active") { var c = p.cell || p.value; if (parts.indexOf(c) < 0) parts.push(c); }
+      });
+      if (parts.length) { v = uniq(parts).join("；"); i = out.todo.indexOf(t); if (i >= 0) out.todo.splice(i, 1); }
+      out.cells[t] = v;
+    });
+    return out;
+  }
+
+  /* ---------- 搜索 ---------- */
+  var HAY = {};
+  function hay(m) {
+    if (!HAY[m.id]) {
+      var parts = [displayName(m), m.name, m.short || "", m.group || "", m.price || "", m.level || "", m.energy || "", brand(m.brand).name, m.imported ? "进口" : ""];
+      basePolicies(m).concat(manualFor("model", m.id)).forEach(function (p) {
+        parts.push(p.title || "", p.value || "", p.cell || "", p.brief || "");
+      });
+      HAY[m.id] = norm(parts.join(" "));
+    }
+    return HAY[m.id];
+  }
+  function textMatch(m) { var h = hay(m); return state.q.split(" ").every(function (t) { return h.indexOf(t) >= 0; }); }
+  function matches(m) {
+    if (state.tab === "sel" && !isSel(m)) return false;
+    if (state.route.brand !== "all" && m.brand !== state.route.brand) return false;
+    if (state.route.camp !== "all" && brand(m.brand).camp !== state.route.camp) return false;
+    if (state.only && (gradeOf(m) === "none" || gradeOf(m) === "pending")) return false;
+    if (isClient() && m.pending) return false;      /* 对外版不露还没采集的品牌 */
+    return !state.q || textMatch(m);
+  }
+  function listModels() { return D.models.filter(matches); }
+
+  /* ---------- 写给内部的句子（对外版整句不显示） ---------- */
+  var INTERNAL_WORDS = /门店确认|未回源核实|需补采|要盯|需在订车页|有防护|待采集|进不去|被拒/;
+  function splitText(text) {
+    if (!text) return { full: "", client: "" };
+    var kept = text.split("。").filter(function (s) { return s && !INTERNAL_WORDS.test(s); }).join("。");
+    var client = kept ? kept + "。" : "";
+    if (client === text || client === text + "。") client = text;
+    return { full: text, client: client };
+  }
+  function twoSpans(tag, cls, t) {
+    var c = cls ? ' class="' + cls + '"' : "";
+    if (t.client === t.full) return "<" + tag + c + ">" + esc(t.full) + "</" + tag + ">";
+    var out = t.full ? "<" + tag + c + ' data-brief="full">' + esc(t.full) + "</" + tag + ">" : "";
+    if (t.client) out += "<" + tag + c + ' data-brief="client">' + esc(t.client) + "</" + tag + ">";
+    return out;
+  }
+  function para(text, cls) { return text ? '<p class="' + cls + '">' + twoSpans("span", "", splitText(text)) + "</p>" : ""; }
+
+  /* ---------- 车型页顶上那个官网链接 ---------- */
+  function officialOf(m) {
+    if (m.official) return m.official;
+    if (!m.url) return null;
+    return { label: /autohome/.test(m.url) ? "汽车之家车系页" : "官方车型页", url: m.url };
+  }
+
+  /* ---------- 出处 ----------
+   * 详情页不逐条摆原文和出处，只在页尾汇总成一行：官网按品牌写，其余归成“经销商挂牌 / 媒体报道 / 人工填写”。
+   * 逐条的出处和原话仍然记在数据文件里；内部版把鼠标停在某一条上，能看到它各自是从哪抓的。 */
+  var OFFICIAL = { nio: "蔚来官网", xpeng: "小鹏汽车官网", li: "理想汽车官网", tesla: "特斯拉中国官网", benz: "奔驰官网", audi: "奥迪官网",
+    aito: "问界官网、华为商城鸿蒙智行专区", luxeed: "智界官网、华为商城鸿蒙智行专区", stelato: "享界官网、华为商城鸿蒙智行专区",
+    shangjie: "尚界官网、华为商城鸿蒙智行专区" };
+  var SRC_ORDER = ["官网", "经销商挂牌", "媒体报道", "人工填写"];
+  function srcIds(p) { return p.manual ? [] : uniq([p.quoteSrc, p.src].concat(list(p.extraSrc)).filter(Boolean)); }
+  function srcGroup(sid) {
+    var s = sid && D.sources[sid];
+    return !s ? "" : s.grade === "A" ? "官网" : s.grade === "B" ? "经销商挂牌" : "媒体报道";
+  }
+  function srcTitle(p) {
+    if (isClient()) return "";
+    if (p.manual) return "人工填写" + (p.sourceNote ? "：" + p.sourceNote : "");
+    var names = srcIds(p).map(function (sid) {
+      var s = D.sources[sid];
+      return s ? esc(s.label) + (s.at ? "（" + esc(s.at) + "）" : "") : "";
+    }).filter(Boolean);
+    return names.length ? "出处：" + names.join("；") : "";
+  }
+  function sourceLine(pols, m) {
+    var found = [];
+    pols.forEach(function (p) {
+      (p.manual ? ["人工填写"] : srcIds(p).map(srcGroup)).forEach(function (g) { if (g && found.indexOf(g) < 0) found.push(g); });
+    });
+    if (!found.length) return "";
+    found.sort(function (a, b) { return SRC_ORDER.indexOf(a) - SRC_ORDER.indexOf(b); });
+    return '<p class="srcsum">出处：' + found.map(function (g) {
+      return "<b>" + esc(g === "官网" ? (OFFICIAL[m.brand] || brand(m.brand).name + "官网") : g) + "</b>";
+    }).join("、") + "</p>";
+  }
+
+  /* ---------- 人工填写表单 ---------- */
+  /* 内容框的示例：好友推荐一类要写成“推荐人 …；被推荐人 …”，别的类目照旧 */
+  function valuePh(type) { return type === "referral" ? "如 推荐人 3,000 积分；被推荐人 1,000 积分" : "如 本品置换 10,000 元车款减免"; }
+  function formHTML(scope, target, type) {
+    var edit = null;
+    state.manual.forEach(function (r) { if (r.id === state.editId) edit = r; });
+    if (edit) { scope = edit.scope; target = edit.target; }
+    function opt(obj, sel) {
+      return Object.keys(obj).map(function (k) { return '<option value="' + esc(k) + '"' + (k === sel ? " selected" : "") + ">" + esc(obj[k]) + "</option>"; }).join("");
+    }
+    function v(k) { return edit ? (edit[k] || "") : ""; }
+    var t = edit ? edit.type : (type && D.types[type] ? type : "");
+    return '<form class="mform" data-internal-only data-scope="' + esc(scope) + '" data-target="' + esc(target) + '">' +
+      '<label>政策类型<select name="type" required><option value="">请选择</option>' + opt(D.types, t) + "</select></label>" +
+      '<label>状态<select name="status">' + opt(D.status, edit ? edit.status : "active") + "</select></label>" +
+      '<label class="wide">标题<input name="title" required maxlength="40" value="' + esc(v("title")) + '" placeholder="如 置换补贴"></label>' +
+      '<label class="wide">内容<input name="value" required maxlength="140" value="' + esc(v("value")) + '" placeholder="' + valuePh(t) + '"></label>' +
+      '<label>有效期<input name="when" maxlength="60" value="' + esc(v("when")) + '" placeholder="如 2026-12-01 至 12-31"></label>' +
+      '<label>来源类型<select name="sourceKind">' + opt(D.manualKinds, edit ? (edit.sourceKind || "门店确认") : "门店确认") + "</select></label>" +
+      '<label class="wide">来源说明<input name="sourceNote" maxlength="80" value="' + esc(v("sourceNote")) + '" placeholder="如 北京某门店销售 12 月 5 日电话确认"></label>' +
+      '<label class="wide">链接（可选）<input name="url" type="url" value="' + esc(v("url")) + '" placeholder="https://"></label>' +
+      '<label class="wide">原文或备注<textarea name="note" rows="3" maxlength="400" placeholder="照抄对方原话，或写清谁、哪天、怎么确认的">' + esc(v("note")) + "</textarea></label>" +
+      '<div class="fbtn"><button type="submit" class="btn btn-primary">' + (edit ? "保存修改" : "保存") + '</button><button type="button" class="btn" data-cancel>取消</button>' +
+      '<span class="hint">只保存在本机浏览器，填完请在表格下方导出备份。</span></div></form>';
+  }
+  function manualZone(key) {
+    var p = key.split("|");
+    if (state.formOpen === key) return formHTML("model", p[1], p[2] === "any" ? "" : p[2]);
+    return '<p class="addrow" data-internal-only><button type="button" class="btn btn-sm" data-form="' + esc(key) + '">＋ 人工补充一条</button></p>';
+  }
+  function onSubmit(form) {
+    var f = form.elements, old = null;
+    state.manual.forEach(function (r) { if (r.id === state.editId) old = r; });
+    var rec = {
+      id: old ? old.id : newId(),
+      scope: form.getAttribute("data-scope"), target: form.getAttribute("data-target"),
+      type: f.type.value, title: f.title.value.trim(), value: f.value.value.trim(), when: f.when.value.trim(),
+      status: f.status.value, sourceKind: f.sourceKind.value, sourceNote: f.sourceNote.value.trim(),
+      url: f.url.value.trim(), note: f.note.value.trim(),
+      createdAt: old ? old.createdAt : today()
+    };
+    if (!validManual(rec)) { toast("请至少填上类型、标题和内容。"); return; }
+    if (old) { var i = state.manual.indexOf(old); state.manual[i] = rec; } else state.manual.push(rec);
+    var ok = saveManual();
+    state.formOpen = null; state.editId = null;
+    manualChanged();
+    toast(ok ? "已保存到本机浏览器。记得在表格下方“导出备份”。" : "浏览器不允许本地存储，这条没有保存下来。");
+  }
+  function focusForm() {
+    var f = $(".mform");
+    if (!f) return;
+    f.scrollIntoView({ block: "center" });
+    var first = f.querySelector("select,input");
+    if (first) first.focus();
+  }
+  function importFile(el) {
+    var file = el.files && el.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      var arr = [];
+      try { var data = JSON.parse(reader.result); arr = Array.isArray(data) ? data : data.entries || []; } catch (err) { arr = []; }
+      var add = 0;
+      arr.filter(validManual).forEach(function (r) {
+        var hit = null;
+        state.manual.forEach(function (x) { if (x.id === r.id) hit = x; });
+        if (hit) state.manual[state.manual.indexOf(hit)] = r; else { state.manual.push(r); add++; }
+      });
+      manualChanged();
+      toast(arr.length ? "已导入 " + arr.length + " 条（其中新增 " + add + " 条）。" : "这个文件里没有可导入的内容。");
+    };
+    reader.readAsText(file);
+    el.value = "";
+  }
+
+  /* ---------- 左栏：阵营 → 品牌 → 车型（顺序见 orderAll） ---------- */
+  function renderTree() {
+    var r = state.route, searching = !!state.q, html = "";
+    /* 当前位置：详情页按这款车的品牌，其余按所选品牌；没选品牌时按所选阵营
+     *（手机上那条横条只显示阵营，靠它标出位置） */
+    var curB = r.view === "detail" ? model(r.id).brand : r.brand;
+    var curC = curB !== "all" ? brand(curB).camp : r.camp;
+    var hide = function (m) { return isClient() && m.pending; };
+    html += '<a class="t-all' + (curB === "all" && curC === "all" ? " on" : "") + '" href="#/">全部车型<span class="n">' +
+      D.models.filter(function (m) { return !hide(m); }).length + "</span></a>";
+    (D.camps || []).forEach(function (c) {
+      var bs = brandsOfCamp(c.id).filter(function (b) { return modelsOf(b.id).some(function (m) { return !hide(m); }); });
+      if (!bs.length) return;
+      html += '<div class="t-camp"><a class="t-camp-name' + (curC === c.id ? " on" : "") + '" href="#/camp/' + c.id + '">' + esc(c.name) + '<span class="n">' + bs.length + "</span></a>";
+      bs.forEach(function (b) {
+        var ms = modelsOf(b.id).filter(function (m) { return !hide(m); }), selN = ms.filter(isSel).length;
+        var vis = searching ? ms.filter(textMatch) : ms;
+        var open = !!state.open[b.id] || searching;
+        html += '<div class="t-brand"><div class="t-row' + (curB === b.id ? " on" : "") + '">';
+        html += '<button type="button" class="caret" data-caret="' + b.id + '" aria-expanded="' + (open ? "true" : "false") + '" aria-label="' + (open ? "收起" : "展开") + esc(b.name) + '的车型">' + ICON.chev + "</button>";
+        html += '<a href="#/brand/' + b.id + '"' + (curB === b.id ? ' class="on"' : "") + (b.pending ? ' title="待采集"' : "") + ">" +
+          (b.pending ? '<span class="g g-pending">' + ICON.gP + "</span>" : "") + esc(b.name) +
+          '<span class="n">' + (selN ? selN + "/" : "") + (searching ? vis.length : ms.length) + "</span></a></div>";
+        html += '<div class="t-models"' + (open ? "" : " hidden") + ">";
+        vis.forEach(function (m) {
+          var g = gradeOf(m), cls = [];
+          if (r.view === "detail" && r.id === m.id) cls.push("on");
+          if (isSel(m)) cls.push("is-sel");
+          html += '<a href="#/model/' + m.id + '" class="' + cls.join(" ") + '" title="' + esc(displayName(m)) + '"><span class="name">' + esc(displayName(m)) +
+            '</span><span class="g' + (g === "todo" ? " g-todo" : "") + '">' + GRADE_LABEL[g] + "</span></a>";
+        });
+        if (!vis.length) html += '<p class="t-none">' + (searching ? "没有匹配的车型" : "暂无车型") + "</p>";
+        html += "</div></div>";
+      });
+      html += "</div>";
+    });
+    var strip = $("#tree");
+    strip.innerHTML = html;
+    /* 手机上那条横条是横滑的：当前位置换到屏幕外时，把它滚到条子中间。只在位置变了时做，勾选车型时不去动它 */
+    var key = curB !== "all" ? "b:" + curB : "c:" + curC;
+    if (key !== state.stripFor && strip.scrollWidth > strip.clientWidth) {
+      var acts = strip.querySelectorAll("a.on"), act = null;
+      for (var i = acts.length - 1; i >= 0; i--) if (acts[i].offsetWidth) { act = acts[i]; break; }   /* 取看得见的那个（手机上品牌行是藏起来的） */
+      if (act) strip.scrollLeft += act.getBoundingClientRect().left - strip.getBoundingClientRect().left - (strip.clientWidth - act.offsetWidth) / 2;
+    }
+    state.stripFor = key;
+  }
+
+  /* ---------- 面板上半部：标题、页签与操作 ---------- */
+  function renderHead() {
+    var el = $("#panel-top");
+    if (!el || state.route.view === "detail") return;
+    var r = state.route, n = state.selected.length, onSel = state.tab === "sel", title, desc;
+    var tot = D.models.filter(function (m) { return !(isClient() && m.pending); }).length;
+    /* 标题下只写数量，不写说明（对外版只算露出来的品牌和车型） */
+    var shown = D.brands.filter(function (b) { return modelsOf(b.id).some(function (m) { return !(isClient() && m.pending); }); });
+    if (onSel) { title = "已选车型"; desc = n + " 款"; }
+    else if (r.brand !== "all") { title = brand(r.brand).name; desc = "全系 " + modelsOf(r.brand).length + " 款在售车型"; }
+    else if (r.camp !== "all") { title = camp(r.camp).name; desc = shown.filter(function (b) { return b.camp === r.camp; }).length + " 个品牌 · " + listModels().length + " 款车型"; }
+    else { title = "全系车型"; desc = shown.length + " 个品牌 · " + tot + " 款车型"; }
+    var html = '<div class="panel-head"><div><h2>' + esc(title) + '</h2><p class="desc">' + esc(desc) + "</p></div>" +
+      '<button type="button" class="btn btn-primary" data-open-sheet' + (n ? "" : " disabled") + ">生成分享表" + (n ? "（" + n + "）" : "") + "</button></div>";
+    html += '<div class="panel-bar"><div class="tabs" role="tablist" aria-label="车型范围">' +
+      '<button type="button" role="tab" data-tab="all" aria-selected="' + (onSel ? "false" : "true") + '">全部车型</button>' +
+      '<button type="button" role="tab" data-tab="sel" aria-selected="' + (onSel ? "true" : "false") + '"' + (n ? "" : " disabled") + '>已选车型<span class="n">' + n + "</span></button></div>";
+    html += '<div class="bar-actions">' + (onSel && n ? '<button type="button" class="linkbtn" data-clear-sel>清除全部</button>' : "") +
+      '<label class="opt"><input type="checkbox" id="only"' + (state.only ? " checked" : "") + ">只看有政策的</label>" +
+      '<button type="button" class="btn" data-table-copy>复制表格</button></div></div>';
+    el.innerHTML = html;
+  }
+  /* 手机上“生成分享表”在面板底栏（见 renderMain），勾选变化时要跟着改 */
+  function syncShareBtns() {
+    var n = state.selected.length;
+    $$("[data-open-sheet]").forEach(function (b) { b.disabled = !n; b.textContent = "生成分享表" + (n ? "（" + n + "）" : ""); });
+  }
+
+  /* ---------- 数据表 ---------- */
+  function capText(ms) {
+    var head = state.tab === "sel" ? "已选 " + ms.length + " 款" : state.route.brand !== "all" ? brand(state.route.brand).name + " " + ms.length + " 款" : state.route.camp !== "all" ? camp(state.route.camp).name + " " + ms.length + " 款" : "找到 " + ms.length + " 款";
+    var parts = [head];
+    if (state.q) parts.push("搜索“" + state.q + "”");
+    if (state.only) parts.push("只看有政策的");
+    return esc(parts.join(" · "));
+  }
+  function bandHtml(b, rows) {
+    var c = { has: 0, todo: 0, none: 0, pending: 0 }, all = modelsOf(b.id);
+    all.forEach(function (m) { c[bucket(m)]++; });
+    var on = rows.length && rows.every(isSel), some = rows.some(isSel);
+    var meta = all.length + " 款";
+    if (c.has) meta += " · 有政策 " + c.has;
+    if (c.todo) meta += " · 待确认 " + c.todo;
+    if (c.none) meta += " · 未列 " + c.none;
+    if (b.pending && !isClient()) meta += " · 待采集";       // 对外版不露“还没开始采集”这类内部说法
+    if (b.sales != null) meta += " · 10 月销量 " + salesText(b.sales);
+    return '<tr class="band' + (b.pending ? " is-pending" : "") + '"><th colspan="' + NCols + '"><a class="b-name" href="#/brand/' + b.id + '">' + esc(b.name) + "</a>" +
+      '<span class="b-meta">' + meta + "</span>" +
+      '<label class="b-all"><input type="checkbox" class="sel-brand" data-bid="' + b.id + '"' + (on ? " checked" : "") + (some && !on ? ' data-indet="1"' : "") + ">全选</label></th></tr>";
+  }
+  function subLine(m) {
+    var b = brand(m.brand), bits = [];
+    if (b.groups && b.groups.length > 1 && m.group) bits.push(m.group);
+    if (m.ah && m.level) bits.push(m.level);
+    if (m.ah && m.energy) bits.push(m.energy);
+    if (m.imported) bits.push("进口");
+    return bits.length ? '<span class="grp">' + esc(bits.join(" · ")) + "</span>" : "";
+  }
+  function rowHtml(m) {
+    var c = cellsOf(m), on = isSel(m), html = '<tr class="';
+    /* 手机上一款一段：每格靠 data-label 写出自己的类别名；六类都没有的车型只写一句说明，不铺短横线 */
+    var empty = TYPE_ORDER.every(function (t) { return c.cells[t] === "—"; });
+    html += (on ? "sel " : "") + (empty ? "is-empty " : "") + (m.pending ? "is-pending" : "") + '" data-id="' + m.id + '">';
+    html += '<td class="c-sel"><input type="checkbox" class="sel-model" aria-label="选择 ' + esc(displayName(m)) + '"' + (on ? " checked" : "") + "></td>";
+    html += '<td class="c-name"><a class="mname" href="#/model/' + m.id + '">' + esc(displayName(m)) + "</a>" + subLine(m) + "</td>";
+    html += '<td class="c-price' + (m.price ? "" : " is-na") + '" data-label="指导价">' + esc(m.price || "—") + "</td>";
+    TYPE_ORDER.forEach(function (t) {
+      var v = c.cells[t], label = ' data-label="' + esc(D.types[t]) + '"';
+      if (v === "—") html += "<td class=\"none\"" + label + ">" + (m.pending && !isClient() ? "待采集" : "—") + "</td>";
+      else if (v === "待确认") html += "<td class=\"todo\"" + label + '><span class="cv">待确认</span></td>';
+      else html += "<td" + label + '><span class="cv">' + esc(v) + (c.todo.indexOf(t) >= 0 ? '<span class="tk">待确认</span>' : "") + "</span></td>";
+    });
+    return html + '<td class="c-grade">' + gradeHtml(gradeOf(m)) + "</td></tr>";
+  }
+  function tableHtml(ms) {
+    var html = '<div class="tbl-wrap">';
+    if (state.q || state.only) {
+      html += '<div class="cap"><span>' + capText(ms) + "</span><span>";
+      if (state.q) html += '<button type="button" class="linkbtn" data-clear-q>清除搜索</button>';
+      if (state.route.brand !== "all" || state.route.camp !== "all") html += '<a href="#/">看全部品牌</a>';
+      html += "</span></div>";
+    }
+    /* 没查到的品牌，在总表里只占一段：一行品牌、一行列出在售车系；点品牌进去才是一款一行、六类政策的骨架。
+     * 它们排在后面，也不铺开 700 多行“待采集”。只有经销商挂牌的品牌（没有官网原文）也这样收着，段首写明有几款挂牌。 */
+    var fold = state.route.brand === "all" && state.tab === "all" && !state.q;
+    /* 这一页要是全是还没查的品牌（一个都没查到），表头和勾选列都不用出 */
+    var flat = fold && ms.every(function (m) { return brand(m.brand).pending; });
+    html += '<table class="tbl' + (flat ? " is-flat" : "") + '">' + COLS + (flat ? "" : "<thead><tr>" +
+      '<th class="c-sel"><input type="checkbox" id="sel-all" aria-label="全选当前列出的车型"' + (ms.length && ms.every(isSel) ? " checked" : "") + "></th>" +
+      '<th class="c-name">车型</th><th class="c-price">指导价</th>' +
+      TYPE_ORDER.map(function (t) { return "<th>" + esc(D.types[t]) + "</th>"; }).join("") +
+      '<th class="c-grade">级别</th></tr></thead>');
+    D.brands.forEach(function (b) {
+      var rows = ms.filter(function (m) { return m.brand === b.id; });
+      if (!rows.length) return;
+      html += '<tbody class="brand">' + bandHtml(b, rows);
+      if ((b.pending || b.tier === 1) && fold) html += foldRow(rows, flat, b);
+      else rows.forEach(function (m) { html += rowHtml(m); });
+      html += "</tbody>";
+    });
+    return html + "</table></div>";
+  }
+  function foldRow(rows, flat, b) {
+    var groups = [], byName = {}, html = '<tr class="fold' + (b && !b.pending ? " is-partial" : "") + '">' + (flat ? "" : '<td class="c-sel"></td>') + '<td colspan="' + (flat ? NCols : NCols - 1) + '" class="fold-cell' + (flat ? " is-flat" : "") + '">';
+    if (b && !b.pending) {                       /* 查过、只有经销商挂牌的品牌：段首写明几款有挂牌 */
+      var n = rows.filter(function (m) { var g = gradeOf(m); return g === "B" || g === "AB"; }).length;
+      html += '<span class="fold-sum">经销商挂牌 ' + n + " 款</span>";
+    }
+    rows.forEach(function (m) {
+      var g = m.group || "";
+      if (!byName[g]) { byName[g] = { name: g, ms: [] }; groups.push(byName[g]); }
+      byName[g].ms.push(m);
+    });
+    var multi = groups.length > 1;
+    groups.forEach(function (g) {
+      html += '<span class="fold-g">' + (multi && g.name ? '<span class="fold-grp">' + esc(g.name) + "</span>" : "");
+      g.ms.forEach(function (m) {
+        html += '<a href="#/model/' + m.id + '"' + (m.price ? ' title="指导价 ' + esc(m.price) + '"' : "") + ">" + esc(displayName(m)) + "</a>";
+      });
+      html += "</span>";
+    });
+    return html + "</td></tr>";
+  }
+  function emptyHtml() {
+    var html = '<div class="empty"><p>没有匹配的车型。</p>';
+    if (state.q) html += '<button type="button" class="linkbtn" data-clear-q>清除搜索</button>';
+    if (state.only && !state.q) html += '<button type="button" class="linkbtn" data-clear-only>显示全部车型</button>';
+    return html + "</div>";
+  }
+  function notesHtml() {
+    var n = D.notes;
+    return '<details class="notes" data-internal-only><summary>数据说明 · 人工填写的备份</summary><div class="nb">' +
+      "<h3>收录规矩</h3><ul>" + lines(n.rules) + "</ul>" +
+      "<h3>怎么拿到的</h3><ul>" + lines(n.method) + "</ul>" +
+      "<h3>接下来盯什么</h3><ul>" + lines(n.watch) + "</ul>" +
+      "<h3>人工填写的备份</h3><ul>" + lines(n.manual) + "</ul></div>" +
+      '<div class="n-tools"><button type="button" class="btn" data-backup="export">导出备份</button><button type="button" class="btn" data-backup="import">导入备份</button>' +
+      '<input type="file" id="import-file" accept=".json,application/json" hidden></div></details>';
+  }
+  function syncBoxes() {
+    $$("input[data-indet]").forEach(function (el) { el.indeterminate = true; });
+    var all = $("#sel-all");
+    if (!all) return;
+    var ms = listModels(), on = ms.length && ms.every(isSel);
+    all.checked = on;
+    all.indeterminate = !on && ms.some(isSel);
+  }
+  function renderMain(keepScroll) {
+    var el = $("#stage"), r = state.route, sc = $(".panel-scroll"), top = keepScroll && sc ? sc.scrollTop : 0;
+    if (r.view === "detail") { el.innerHTML = '<div class="panel"><div class="panel-scroll">' + viewModel(r.id) + "</div></div>"; return; }
+    var ms = listModels(), body = ms.length ? tableHtml(ms) : emptyHtml();
+    if (loadFailed && !isClient()) body += '<div class="load-fail">其余品牌的车系清单没有读到：直接双击打开网页时读不到本地文件，请用预览地址打开。</div>';
+    el.innerHTML = '<div class="panel"><div id="panel-top"></div><div class="panel-scroll">' + body + notesHtml() + "</div>" +
+      /* 面板底栏：桌面是级别图例；手机是“A / B”两个字母 + 生成分享表，拇指够得着，标题那一行就不再放按钮 */
+      '<div class="panel-foot lg-long"><span><b>A</b> 官方（官网、App、通函）</span><span><b>B</b> 经销商 / 直营门店确认</span><span><span class="red">待确认</span> = 现行原文尚未拿到</span></div>' +
+      '<div class="panel-foot lg-short"><span class="lg-items"><span><b>A</b> 官方</span><span><b>B</b> 经销商 / 门店</span></span>' +
+      '<button type="button" class="btn btn-primary foot-share" data-open-sheet' + (state.selected.length ? "" : " disabled") + ">生成分享表" +
+      (state.selected.length ? "（" + state.selected.length + "）" : "") + "</button></div></div>";
+    sc = $(".panel-scroll");
+    if (sc) sc.scrollTop = top;
+    renderHead();
+    syncBoxes();
+  }
+
+  /* ---------- 勾选 ---------- */
+  function saveUI() { store(UI_KEY, JSON.stringify({ sel: state.selected })); }
+  function loadUI() {
+    var valid = {};
+    D.models.forEach(function (m) { valid[m.id] = 1; });
+    try {
+      var o = JSON.parse(store(UI_KEY) || "{}");
+      state.selected = Array.isArray(o.sel) ? uniq(o.sel.filter(function (id) { return valid[id]; })) : [];
+    } catch (e) { state.selected = []; }
+  }
+  function applySelection(ids) {
+    state.selected = ids;
+    saveUI();
+    if (state.tab === "sel" && !ids.length) state.tab = "all";
+    $$("tr[data-id]").forEach(function (tr) {
+      var on = state.selected.indexOf(tr.getAttribute("data-id")) >= 0;
+      tr.classList.toggle("sel", on);
+      var cb = tr.querySelector(".sel-model");
+      if (cb) cb.checked = on;
+    });
+    syncBoxes(); renderTree(); renderHead(); syncShareBtns();
+  }
+  function toggleSel(id, on) {
+    var ids = state.selected.slice(), i = ids.indexOf(id), wasSel = state.tab === "sel";
+    if (on && i < 0) ids.push(id);
+    if (!on && i >= 0) ids.splice(i, 1);
+    applySelection(ids);
+    if (wasSel && !on) { if (state.tab === "sel") renderMain(true); else renderMain(); }
+  }
+  function selectListed(ms, on) {
+    var ids = state.selected.slice();
+    ms.forEach(function (m) { var i = ids.indexOf(m.id); if (on && i < 0) ids.push(m.id); if (!on && i >= 0) ids.splice(i, 1); });
+    applySelection(ids);
+  }
+
+  /* ---------- 车型详情 ---------- */
+  function metaItems(m, g, n) {
+    var items = [], b = brand(m.brand);
+    if (m.price) items.push("指导价 " + esc(m.price));
+    if (m.ah && m.level) items.push(esc(m.level) + (m.energy ? " · " + esc(m.energy) : ""));
+    if (m.launch) items.push(esc(m.launch) + " 上市");
+    if (m.group && b.groups && b.groups.length > 1) items.push(esc(m.group));
+    items.push("级别 " + gradeHtml(g));
+    items.push("更新 " + esc(m.updated));
+    items.push(n.active + " 项现行");
+    if (n.todo) items.push('<span class="g-todo">' + n.todo + " 项待确认</span>");
+    if (n.ended) items.push(n.ended + " 项已结束");
+    return items;
+  }
+  /* 好友推荐一类分两行写：推荐人得什么、被推荐人得什么（数据里带 who 的才这样写） */
+  var WHO = { referrer: "推荐人", referee: "被推荐人" };
+  function whoHtml(w) {
+    return Object.keys(WHO).map(function (k) {
+      return w[k] ? '<p class="who"><span class="w-k">' + WHO[k] + '</span><span class="w-v">' + esc(w[k]) + "</span></p>" : "";
+    }).join("");
+  }
+  /* 详情页的一条政策：标题、内容、有效期，需要条件的带一句说明。不摆原文，不摆逐条的出处（页尾有汇总）。 */
+  function policyItem(p, m, hideWhen) {
+    var marks = [], title = srcTitle(p);
+    if (p.brandLevel) marks.push("品牌通用");
+    if (p.variant) {                             /* 同一款车有多个版本各有一套权益时，标出这条是哪个版本的 */
+      var vs = uniq(policiesOf(m).map(function (q) { return q.variant; }).filter(Boolean));
+      if (vs.length > 1) marks.push(esc(p.variant));
+    }
+    if (p.manual && !isClient()) marks.push("人工填写");
+    if (p.status === "todo") marks.push('<span class="todo">待确认</span>');
+    else if (p.status === "ended") marks.push("已结束");
+    if (p.when && p.when !== "现行" && !hideWhen) marks.push(esc(p.when));
+    var hasWho = p.who && p.status !== "todo";
+    /* 官网订购页的条目名称是从内容里切出来的，切出来和内容一样（「21 英寸轮圈限时 6 折」）就只留一句，别上下两行重复 */
+    var one = null;
+    if (!hasWho && p.value && p.value !== "待确认" && p.title) {
+      if (p.value === p.title) one = p.title;
+      else if (p.value.indexOf(p.title) === 0) one = p.value;
+      else if (p.title.indexOf(p.value) === 0) one = p.title;
+    }
+    var html = '<div class="pol"' + (title ? ' title="' + title + '"' : "") + ">";
+    if (one) {
+      html += '<p class="v">' + esc(one);
+      if (marks.length) html += '<span class="mk">' + marks.join('<span aria-hidden="true"> · </span>') + "</span>";
+      html += "</p>";
+    } else {
+      html += '<p class="l1"><span class="t">' + esc(p.title) + "</span>";
+      if (marks.length) html += '<span class="mk">' + marks.join('<span aria-hidden="true"> · </span>') + "</span>";
+      html += "</p>";
+      /* 带 who 的（好友推荐）只出“推荐人 / 被推荐人”两行，不再重复一遍连着写的那句 */
+      if (p.value !== "待确认" && !hasWho) html += '<p class="v">' + esc(p.value) + "</p>";
+    }
+    if (hasWho) html += whoHtml(p.who);
+    html += para(p.brief, "brief");
+    if (p.manual) html += '<p class="mtools" data-internal-only><button type="button" class="linkbtn" data-edit="' + esc(p.id) + '">编辑</button> <button type="button" class="linkbtn" data-del="' + esc(p.id) + '">删除</button></p>';
+    return html + "</div>";
+  }
+  function viewModel(id) {
+    var m = model(id), b = brand(m.brand), pols = policiesOf(m), g = gradeOf(m), n = { active: 0, todo: 0, ended: 0 };
+    pols.forEach(function (p) { if (n[p.status] !== undefined) n[p.status]++; });
+    var off = officialOf(m);
+    var html = '<div class="det"><p class="crumb"><span><a href="#/">全部车型</a><span class="sep" aria-hidden="true">›</span><a href="#/brand/' + b.id + '">' + esc(b.name) + "</a></span>" +
+      '<button type="button" class="linkbtn" data-back>返回总表</button></p>';
+    html += "<h2>" + esc(displayName(m)) + (m.imported ? '<span class="imp">进口</span>' : "") + "</h2>";
+    html += '<p class="meta">' + metaItems(m, g, n).map(function (s) { return "<span>" + s + "</span>"; }).join("") + "</p>";
+    if (off) html += '<p class="off">' + ICON.ext + '<a href="' + esc(off.url) + '" target="_blank" rel="noopener noreferrer">' + esc(off.label) + "</a>" +
+      (off.blocked ? ' <span data-internal-only>（自动访问被拒）</span>' : "") + "</p>";
+    html += para(m.summary, "sum") + para(m.note, "mnote");
+    /* 六类各一张方块卡：有内容的排前面，空的排最后；每张卡默认铺到约 160 字（至多 4 条，条目长的少铺），
+       多的收进“展开其余 N 项”，已结束的收进折叠——点开一屏能看全，要细节再展开 */
+    var cards = [];
+    TYPE_ORDER.forEach(function (t) {
+      var ls = pols.filter(function (p) { return p.type === t; }), key = "model|" + id + "|" + t;
+      var live = ls.filter(function (p) { return p.status !== "ended"; }), done = ls.filter(function (p) { return p.status === "ended"; });
+      var own = live.filter(function (p) { return !p.manual; });
+      var sameWhen = own.length && own.every(function (p) { return p.when && p.when === own[0].when; }) && own[0].when !== "现行" ? own[0].when : "";
+      var cap = 0, budget = 0;
+      if (state.formOpen === key) cap = live.length;
+      else {
+        for (var i = 0; i < live.length && i < 4; i++) {
+          var L = (live[i].value || "").length + (live[i].brief || "").length + 14;
+          if (i > 0 && budget + L > 160) break;
+          budget += L; cap = i + 1;
+        }
+        if (!cap && live.length) cap = 1;
+      }
+      var extra = live.length - cap;
+      var body = "";
+      if (!ls.length && state.formOpen !== key) body = '<p class="empty-line">' + (m.pending && !isClient() ? "待采集" : "—") + "</p>";
+      else {
+        live.slice(0, cap).forEach(function (p) { body += policyItem(p, m, !!sameWhen && !p.manual); });
+        if (extra > 0) body += '<div class="d-extra" hidden>' +
+          live.slice(cap).map(function (p) { return policyItem(p, m, !!sameWhen && !p.manual); }).join("") + "</div>" +
+          '<p class="d-more"><button type="button" class="linkbtn" data-more>展开其余 ' + extra + " 项</button></p>";
+        if (done.length) body += '<details class="d-done"><summary>已结束 ' + done.length + " 项</summary>" +
+          done.map(function (p) { return policyItem(p, m, !!sameWhen && !p.manual); }).join("") + "</details>";
+      }
+      body += manualZone(key);
+      cards.push({ t: t, has: ls.length > 0 || state.formOpen === key, html:
+        '<section class="d-card' + (ls.length || state.formOpen === key ? "" : " is-empty") + '">' +
+        '<div class="d-h"><h3>' + esc(D.types[t]) + (D.typeNotes && D.typeNotes[t] ? '<span class="tnote">' + esc(D.typeNotes[t]) + "</span>" : "") + "</h3>" +
+        (sameWhen ? '<span class="d-when">' + esc(sameWhen) + "</span>" : "") + "</div>" +
+        '<div class="d-b">' + body + "</div></section>" });
+    });
+    cards.sort(function (a, c) { return (a.has === c.has ? TYPE_ORDER.indexOf(a.t) - TYPE_ORDER.indexOf(c.t) : a.has ? -1 : 1); });
+    /* 六类卡片后面只留一行汇总的出处 */
+    return html + '<div class="d-grid">' + cards.map(function (c) { return c.html; }).join("") + "</div>" +
+      sourceLine(pols.filter(function (p) { return p.status !== "ended"; }), m) + "</div>";
+  }
+
+  /* ---------- 分享表 ---------- */
+  function yearMonth() { var p = D.asOf.split("-"); return p[0] + " 年 " + parseInt(p[1], 10) + " 月"; }
+  function defaultTitle() { return "竞品商务政策速览 · " + yearMonth(); }
+  function sheetTitle() { return state.sheetTitle || defaultTitle(); }
+  function sheetGroups() {
+    var ms = selectedModels();
+    return D.brands.map(function (b) { return { b: b, ms: ms.filter(function (m) { return m.brand === b.id; }) }; }).filter(function (g) { return g.ms.length; });
+  }
+  function sheetRow(m) {
+    var c = cellsOf(m), html = "<tr>";
+    html += '<td class="model">' + esc(displayName(m)) + (m.imported ? "（进口）" : "") + "</td>";
+    html += '<td class="price">' + esc(m.price || "—") + "</td>";
+    TYPE_ORDER.forEach(function (t) {
+      var v = c.cells[t];
+      if (v === "—") html += '<td class="none">' + (m.pending && !isClient() ? "待采集" : "—") + "</td>";
+      else if (v === "待确认") html += '<td class="todo">待确认</td>';
+      else html += "<td>" + esc(v) + (c.todo.indexOf(t) >= 0 ? '<span class="tk">待确认</span>' : "") + "</td>";
+    });
+    return html + '<td class="last">' + GRADE_LABEL[gradeOf(m)] + "</td></tr>";
+  }
+  /* 分享表有头、尾和两种排法。横版对比表是一款一行、六类政策并排（1500 宽）；竖版长图是一款一块、六类逐行（750 宽），
+     手机默认竖版：导出的图在微信里不用放大就能看清。版式随时能切，数据和文字完全一样。 */
+  function sheetHead(groups, ms) {
+    var html = '<h2 class="sh-title">' + esc(sheetTitle()) + "</h2>";
+    html += '<p class="sh-meta">数据截至 ' + esc(D.asOf) + "　共 " + ms.length + " 款车型" +
+      (groups.length > 1 ? "　" + groups.map(function (g) { return g.b.name + " " + g.ms.length + " 款"; }).join(" · ") : "") + "</p>";
+    return html;
+  }
+  function sheetWideBody(groups) {
+    var html = '<table class="sh-t"><colgroup><col style="width:250px"><col style="width:136px"><col><col><col><col><col><col><col style="width:72px"></colgroup><thead><tr><th>车型</th><th>指导价</th>' +
+      TYPE_ORDER.map(function (t) { return "<th>" + esc(D.types[t]) + "</th>"; }).join("") + "<th>级别</th></tr></thead>";
+    groups.forEach(function (g) {
+      html += '<tbody><tr class="grp"><th colspan="' + (NCols - 1) + '">' + esc(g.b.name) + "</th></tr>";   /* 分享表没有勾选列，比总表少一列 */
+      g.ms.forEach(function (m) { html += sheetRow(m); });
+      html += "</tbody>";
+    });
+    html += "</table>";
+    return html;
+  }
+  function sheetTallBody(groups) {
+    function row(k, v, todo) {
+      var cls = v === "—" ? " none" : v === "待确认" ? " todo" : "";
+      return '<div class="sh-r"><span class="sh-k">' + esc(k) + '</span><span class="sh-v' + cls + '">' + esc(v) +
+        (todo && !cls ? '<span class="tk">待确认</span>' : "") + "</span></div>";
+    }
+    var html = '<div class="sh-list">';
+    groups.forEach(function (g) {
+      html += '<div class="sh-grp">' + esc(g.b.name) + "</div>";
+      g.ms.forEach(function (m) {
+        var c = cellsOf(m);
+        html += '<section class="sh-m"><h3 class="sh-name">' + esc(displayName(m)) + (m.imported ? "（进口）" : "") + "</h3>" +
+          '<p class="sh-sub">' + esc(m.price ? "指导价 " + m.price : "指导价 —") + "　级别 " + (isClient() && GRADE_LABEL[gradeOf(m)] === "待采集" ? "—" : GRADE_LABEL[gradeOf(m)]) + '</p><div class="sh-rows">';
+        TYPE_ORDER.forEach(function (t) { html += row(D.types[t], m.pending && !isClient() && c.cells[t] === "—" ? "待采集" : c.cells[t], c.todo.indexOf(t) >= 0); });
+        html += "</div></section>";
+      });
+    });
+    return html + "</div>";
+  }
+  function sheetFoot(waiting) {
+    var html = '<p class="sh-foot">注：“—”为官网未列；<span class="red">待确认</span>为现行原文尚未拿到（数字来自媒体报道或预售期信息）。' +
+      (waiting ? "“待采集”为还没开始采集政策的品牌。" : "") +
+      "级别 A = 官方（官网、App、通函），B = 经销商或直营门店确认。</p>" +
+      '<p class="sh-foot">来源：各品牌官网、订车页活动规则、品牌新闻稿及经销商挂牌，读取日期 ' + esc(D.asOf) + "。</p>";
+    return html;
+  }
+  function sheetHtml() {
+    var groups = sheetGroups(), tall = state.fmt === "tall";
+    var waiting = !isClient() && groups.some(function (g) { return g.ms.some(function (m) { return m.pending; }); });
+    return '<div class="sheet' + (tall ? " is-tall" : "") + '">' + sheetHead(groups, selectedModels()) +
+      (tall ? sheetTallBody(groups) : sheetWideBody(groups)) + sheetFoot(waiting) + "</div>";
+  }
+  function tableText(ms) {
+    var rows = [];
+    D.brands.forEach(function (b) {
+      var rowsB = ms.filter(function (m) { return m.brand === b.id; });
+      if (!rowsB.length) return;
+      rows.push([b.name]);
+      rowsB.forEach(function (m) {
+        var c = cellsOf(m), r = [displayName(m), m.price || ""];
+        TYPE_ORDER.forEach(function (t) {
+          var v = c.cells[t];
+          r.push(v === "—" ? (m.pending && !isClient() ? "待采集" : "") : v + (c.todo.indexOf(t) >= 0 && v.indexOf("待确认") < 0 ? "（待确认）" : ""));
+        });
+        r.push(GRADE_LABEL[gradeOf(m)]);
+        rows.push(r);
+      });
+    });
+    var cell = function (s) { return String(s).replace(/[\t\r\n]+/g, " "); };
+    var head = ["车型", "指导价"].concat(TYPE_ORDER.map(function (t) { return D.types[t]; }), ["级别"]);
+    return [head].concat(rows).map(function (r) { return r.map(cell).join("\t"); }).join("\n");
+  }
+  function fileTitle() { return sheetTitle().replace(/[\\\x2f:*?"<>|]/g, " ").trim(); }
+  function fitSheet() {
+    var holder = $("#sheet-holder"), sheet = holder.firstElementChild;
+    if (!sheet) return;
+    var w = sheet.offsetWidth, h = sheet.offsetHeight, pad = window.innerWidth > 960 ? 48 : 24;
+    if (!w || !h) return;
+    var scale = Math.min(1, (window.innerWidth - pad) / w);
+    /* 横版对比表有 1400 宽，窄屏上不缩成一条缝：至少留 0.55 倍，画面里左右滑动看。竖版长图整张缩到屏幕宽，直接读 */
+    if (state.fmt === "wide" && window.innerWidth <= 960) scale = Math.max(scale, 0.55);
+    holder.setAttribute("data-w", w);
+    holder.setAttribute("data-h", h);
+    holder.style.transform = "scale(" + scale + ")";
+    holder.style.width = (w * scale) + "px";
+    holder.style.height = (h * scale) + "px";
+  }
+  function openSheet() {
+    if (!state.selected.length) return;
+    if (!state.fmt) state.fmt = window.innerWidth <= 960 ? "tall" : "wide";
+    var inp = $("#sheet-title");
+    inp.value = sheetTitle();
+    $("#ovl").hidden = false;
+    renderSheet();
+    /* 手机上不自动聚焦标题框，免得一打开就弹出键盘 */
+    if (window.innerWidth > 760) { inp.focus(); inp.select(); }
+  }
+  /* 按当前版式重画预览：改版式、改标题之后都走这里 */
+  function renderSheet() {
+    resetPNG();
+    $("#sheet-holder").innerHTML = sheetHtml();
+    $$("#ovl [data-fmt]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-fmt") === state.fmt ? "true" : "false"); });
+    $("#ovl-hint").textContent = state.fmt === "tall" ? "竖版长图：在手机微信里不用放大就能看清。" : "横版对比表：一款一行、六类政策并排，适合在电脑上看和打印。";
+    var body = $(".ovl-body");
+    if (body) { body.scrollTop = 0; body.scrollLeft = 0; }
+    fitSheet();
+  }
+  function closeSheet() { $("#ovl").hidden = true; }
+  /* 手机上导出的图片直接摆进窗口（长按可保存）；改版式或改标题后换回可编辑的预览 */
+  function showPNG(url) {
+    var box = $("#png-holder"), img = new Image();
+    img.src = url; img.alt = "分享表图片";
+    box.innerHTML = ""; box.appendChild(img);
+    box.style.width = $("#sheet-holder").style.width;   /* 和预览表一样宽 */
+    box.hidden = false; $("#sheet-holder").hidden = true;
+    $("#ovl-hint").textContent = state.fmt === "tall" ? "长按图片，可以保存到手机或转发给朋友。" : "长按图片，可以保存到手机或转发给朋友；图片可以左右滑动查看。";
+    var body = $(".ovl-body");
+    if (body) { body.scrollTop = 0; body.scrollLeft = 0; }
+  }
+  function resetPNG() {
+    var box = $("#png-holder");
+    if (box.hidden) return;
+    box.hidden = true; box.innerHTML = "";
+    $("#sheet-holder").hidden = false;
+  }
+
+  /* ---------- 导出 ---------- */
+  function download(url, name) {
+    var a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  }
+  function downloadBlob(text, name, mime) {
+    var u = URL.createObjectURL(new Blob([text], { type: mime || "text/plain;charset=utf-8" }));
+    download(u, name);
+    setTimeout(function () { URL.revokeObjectURL(u); }, 3000);
+  }
+  function isBlank(ctx, c) {
+    var d = ctx.getImageData(0, 0, c.width, c.height).data, dark = 0;
+    for (var i = 0; i < d.length; i += 4 * 97) { if (d[i] < 200 || d[i + 1] < 200 || d[i + 2] < 200) dark++; if (dark > 20) return false; }
+    return true;
+  }
+  /* 图片最多画到约 1200 万像素：先按 2 倍，放不下退到 1.5 倍、1 倍，再放不下就不出图 */
+  function pngScale(w, h) {
+    var lim = 12000000, cands = [2, 1.5, 1];
+    for (var i = 0; i < cands.length; i++) if (w * h * cands[i] * cands[i] <= lim && h * cands[i] <= 16000) return cands[i];
+    return 0;
+  }
+  /* 把分享表序列化成 SVG 再画到画布上。SVG 按 XML 读，所以表要用 XMLSerializer 序列化（col 这类空标签会自动闭合），
+     直接取 outerHTML 会因为 <col> 没闭合而整张图失败。表里不能有外部资源。 */
+  function exportPNG(sheet, name) {
+    var holder = sheet.parentNode, s;
+    var w = sheet.offsetWidth || parseInt(holder.getAttribute("data-w"), 10) || 0;   /* 手机上出过图后预览是藏起来的，尺寸从上次记下的读 */
+    var h = sheet.offsetHeight || parseInt(holder.getAttribute("data-h"), 10) || 0;
+    if (!w || !h) { toast("没有可导出的内容。"); return; }
+    s = pngScale(w, h);
+    if (!s) { toast("这张图太长，一张图片放不下。少选几款，或改用“导出 PDF”。"); return; }
+    var css = document.getElementById("sheet-css").textContent;
+    var xhtml = typeof XMLSerializer === "function" ? new XMLSerializer().serializeToString(sheet) : '<div xmlns="http://www.w3.org/1999/xhtml">' + sheet.outerHTML + "</div>";
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + " " + h + '">' +
+      "<style>" + css + "</style>" +
+      '<foreignObject width="100%" height="100%">' + xhtml + "</foreignObject></svg>";
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var c = document.createElement("canvas");
+        c.width = Math.round(w * s); c.height = Math.round(h * s);
+        var ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        if (isBlank(ctx, c)) { toast("这张图没有生成出来，请改用“导出 PDF”。"); return; }
+        var url = c.toDataURL("image/png"), phone = window.innerWidth <= 760;
+        /* 手机浏览器常常并不真的“下载”：把生成的图片直接摆进窗口，长按就能保存或转发 */
+        if (phone) showPNG(url);
+        download(url, name + ".png");
+        toast(phone ? "图片已生成，长按图片可保存或转发。" : "图片已下载。");
+      } catch (e) { toast("导出图片失败，请改用“导出 PDF”。"); }
+    };
+    img.onerror = function () { toast("导出图片失败，请改用“导出 PDF”。"); };
+    img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+  }
+  function printSheet(sheet) {
+    $("#page-rule").textContent = "@page { size: A4 " + (sheet.classList.contains("is-tall") ? "portrait" : "landscape") + "; margin: 10mm; }";
+    $("#print-root").innerHTML = sheet.outerHTML;
+    document.documentElement.classList.add("printing-sheet");
+    toast("在打印窗口里选“存储为 PDF”。");
+    setTimeout(function () { window.print(); }, 350);
+  }
+  function copyText(text, ok) {
+    function legacy() {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.setAttribute("readonly", "");
+      ta.style.position = "fixed"; ta.style.left = "-9999px";
+      document.body.appendChild(ta); ta.select();
+      var done = false;
+      try { done = document.execCommand("copy"); } catch (e) { done = false; }
+      document.body.removeChild(ta);
+      toast(done ? ok : "复制没有成功，请手动选择文字复制。");
+    }
+    if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(text).then(function () { toast(ok); }, legacy);
+    else legacy();
+  }
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $("#toast");
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, 3600);
+  }
+
+  /* ---------- 版本、路由、整体渲染 ---------- */
+  function setVersion(v) {
+    state.version = v;
+    document.documentElement.setAttribute("data-view", v);
+    $$("[data-view-btn]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-view-btn") === v ? "true" : "false"); });
+    store("pr-view", v);
+  }
+  function renderAll() {
+    if (state.tab === "sel" && !state.selected.length) state.tab = "all";
+    renderTree(); renderHead(); renderMain();
+  }
+  function parseHash() {
+    var p = (location.hash || "").replace(/^#\/?/, "").split("/");
+    if (p[0] === "brand" && brand(p[1])) return { view: "table", brand: p[1], camp: "all", id: null };
+    if (p[0] === "model" && model(p[1])) return { view: "detail", brand: "all", camp: "all", id: p[1] };
+    if (p[0] === "camp" && camp(p[1])) return { view: "table", brand: "all", camp: p[1], id: null };
+    return { view: "table", brand: "all", camp: "all", id: null };
+  }
+  function onRoute() {
+    var prev = state.route, r = parseHash();
+    if (prev.view === "table" && r.view === "detail") {
+      var sc0 = $(".panel-scroll");
+      state.backScroll = sc0 ? sc0.scrollTop : 0;
+      try { sessionStorage.setItem("pr-nav", "1"); } catch (e) {}
+    }
+    state.route = r; state.formOpen = null; state.editId = null;
+    if (r.brand !== "all") state.open[r.brand] = true;
+    if (r.view === "detail") state.open[model(r.id).brand] = true;
+    renderAll();
+    if (r.view === "table" && prev.view === "detail") { var sc1 = $(".panel-scroll"); if (sc1) sc1.scrollTop = state.backScroll; }
+  }
+  function goBack() {
+    var flag = "";
+    try { flag = sessionStorage.getItem("pr-nav") || ""; sessionStorage.removeItem("pr-nav"); } catch (e) {}
+    if (flag && history.length > 1) history.back(); else location.hash = "#/";
+  }
+  function setTab(name) {
+    if (name === "sel" && !state.selected.length) return;
+    if (state.tab === name) return;
+    state.tab = name;
+    renderHead(); renderMain();
+    var b = $('.tabs [aria-selected="true"]');
+    if (b && window.innerWidth > 760) b.focus();   /* 键盘操作时焦点跟着页签走；触屏上不必，免得多点一下 */
+  }
+  function setQuery(v) {
+    state.q = norm(v);
+    $("#q-clear").hidden = !state.q;
+    /* 搜索是跨品牌、跨阵营的：正看着某个品牌或阵营时，先回总表 */
+    if (state.q && (state.route.view !== "table" || state.route.brand !== "all" || state.route.camp !== "all")) { location.hash = "#/"; return; }
+    renderAll();
+  }
+  function clearQuery() { $("#q").value = ""; setQuery(""); $("#q").focus(); }
+
+  /* ---------- 事件 ---------- */
+  function init() {
+    loadManual(); loadUI();
+    var asof = $("#asof");
+    asof.textContent = D.asOf; asof.setAttribute("datetime", D.asOf);
+    setVersion(store("pr-view") === "client" ? "client" : "internal");
+    onRoute();
+
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-tab],[data-clear-sel],[data-caret],[data-open-sheet],[data-table-copy],[data-exp],[data-fmt],[data-view-btn],[data-form],[data-cancel],[data-edit],[data-del],[data-backup],[data-back],[data-clear-q],[data-clear-only],[data-more],#q-clear");
+      /* 点在勾选框周围的空白上也算点勾选框（手机上指头按不准 20 像素的小方块） */
+      var cell = e.target.closest("td.c-sel");
+      if (cell) {
+        var box = cell.querySelector("input");
+        if (box && e.target !== box) { box.checked = !box.checked; box.dispatchEvent(new Event("change", { bubbles: true })); }
+        return;
+      }
+      if (!t) return;
+      var act, rec, node;
+      if (t.hasAttribute("data-tab")) setTab(t.getAttribute("data-tab"));
+      else if (t.hasAttribute("data-fmt")) { state.fmt = t.getAttribute("data-fmt"); renderSheet(); }
+      else if (t.hasAttribute("data-clear-sel")) { applySelection([]); renderMain(); toast("已清除全部勾选。"); }
+      else if (t.hasAttribute("data-caret")) {
+        var bid = t.getAttribute("data-caret");
+        state.open[bid] = !state.open[bid];
+        renderTree();
+        var car = $('.caret[data-caret="' + bid + '"]');
+        if (car) car.focus();
+      }
+      else if (t.hasAttribute("data-open-sheet")) openSheet();
+      else if (t.hasAttribute("data-table-copy")) copyText(tableText(listModels()), "已复制当前列出的 " + listModels().length + " 款，可以直接粘贴到 Excel 或文档里。");
+      else if (t.hasAttribute("data-exp")) {
+        act = t.getAttribute("data-exp");
+        node = $("#sheet-holder").firstElementChild;
+        if (act === "close") closeSheet();
+        else if (!node) toast("没有可输出的内容。");
+        else if (act === "png") exportPNG(node, fileTitle());
+        else if (act === "pdf") printSheet(node);
+        else if (act === "copy") copyText(tableText(selectedModels()), "已复制 " + state.selected.length + " 款车型的表格。");
+      }
+      /* 切换版本要重画：对外版不列还没查到的品牌，光靠样式藏不住 */
+      else if (t.hasAttribute("data-view-btn")) { setVersion(t.getAttribute("data-view-btn")); renderAll(); }
+      else if (t.hasAttribute("data-form")) { state.formOpen = t.getAttribute("data-form"); state.editId = null; renderMain(true); focusForm(); }
+      else if (t.hasAttribute("data-cancel")) { state.formOpen = null; state.editId = null; renderMain(true); }
+      else if (t.hasAttribute("data-more")) {          /* 卡片里收起的其余条目：就地展开、收起，不重画（不打断阅读位置） */
+        var dx = t.closest(".d-b").querySelector(".d-extra");
+        if (dx) { dx.hidden = !dx.hidden; t.textContent = dx.hidden ? "展开其余 " + dx.children.length + " 项" : "收起"; }
+      }
+      else if (t.hasAttribute("data-edit")) {
+        var eid = t.getAttribute("data-edit");
+        rec = null;
+        state.manual.forEach(function (r) { if (r.id === eid) rec = r; });
+        if (rec) { state.formOpen = rec.scope + "|" + rec.target + "|" + rec.type; state.editId = eid; renderMain(true); focusForm(); }
+      }
+      else if (t.hasAttribute("data-del")) {
+        var did = t.getAttribute("data-del");
+        if (window.confirm("删除这条人工填写的政策？")) {
+          state.manual = state.manual.filter(function (r) { return r.id !== did; });
+          toast(manualChanged() ? "已删除。" : "已删除，但浏览器不允许本地存储，重新打开页面后这条还会出现。");
+        }
+      }
+      else if (t.hasAttribute("data-backup")) {
+        if (t.getAttribute("data-backup") === "export") {
+          if (!state.manual.length) toast("还没有人工填写的内容。");
+          else downloadBlob(JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), entries: state.manual }, null, 1), "商务政策_人工填写备份.json", "application/json");
+        } else $("#import-file").click();
+      }
+      else if (t.hasAttribute("data-back")) goBack();
+      else if (t.hasAttribute("data-clear-q")) clearQuery();
+      else if (t.hasAttribute("data-clear-only")) { state.only = false; renderAll(); }
+      else if (t.id === "q-clear") clearQuery();
+    });
+
+    document.addEventListener("submit", function (e) {
+      if (e.target && e.target.classList && e.target.classList.contains("mform")) { e.preventDefault(); onSubmit(e.target); }
+    });
+
+    document.addEventListener("change", function (e) {
+      var el = e.target;
+      if (!el) return;
+      if (el.classList.contains("sel-model")) { var tr = el.closest("tr[data-id]"); if (tr) toggleSel(tr.getAttribute("data-id"), el.checked); }
+      else if (el.classList.contains("sel-brand")) selectListed(listModels().filter(function (m) { return m.brand === el.getAttribute("data-bid"); }), el.checked);
+      else if (el.id === "sel-all") selectListed(listModels(), el.checked);
+      else if (el.id === "only") { state.only = el.checked; renderAll(); $("#only").focus(); }
+      else if (el.name === "type" && el.form && el.form.elements.value) el.form.elements.value.placeholder = valuePh(el.value);
+      else if (el.id === "import-file") importFile(el);
+    });
+
+    var composing = false, timer = null, q = $("#q");
+    q.addEventListener("compositionstart", function () { composing = true; });
+    q.addEventListener("compositionend", function () { composing = false; clearTimeout(timer); setQuery(q.value); });
+    q.addEventListener("input", function (e) {
+      if (composing || e.isComposing) return;
+      clearTimeout(timer);
+      timer = setTimeout(function () { setQuery(q.value); }, 120);
+    });
+    $("#sheet-title").addEventListener("input", function () {
+      state.sheetTitle = this.value.trim();
+      resetPNG();
+      var h = $(".sheet .sh-title");
+      if (h) h.textContent = sheetTitle();
+      fitSheet();
+    });
+
+    document.addEventListener("keydown", function (e) {
+      var el = e.target, typing = el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || "") || el.isContentEditable);
+      if (e.key === "/" && !typing) { e.preventDefault(); q.focus(); return; }
+      if (e.key !== "Escape") return;
+      if (!$("#ovl").hidden) closeSheet();
+      else if (document.activeElement === q && q.value) clearQuery();
+    });
+
+    window.addEventListener("resize", function () { if (!$("#ovl").hidden) fitSheet(); });
+    window.addEventListener("hashchange", onRoute);
+    window.addEventListener("afterprint", function () { document.documentElement.classList.remove("printing-sheet"); });
+  }
+
+  /* ---------- 其余品牌的车系清单（data/autohome-lineups.json）----------
+   * 汽车之家“车型大全”的在售车系，只给还没采集政策的品牌（brands.js 里 pending）搭骨架用：一款一行、六类政策空着，标“待采集”。
+   * 已有官网清单的品牌不并进来，仍用 lineups.js 里的官方车型。 */
+  function buildExtra(data) {
+    var seen = {};
+    D.models.forEach(function (m) { seen[m.id] = 1; });
+    (data.brands || []).forEach(function (x) {
+      var b = null;
+      D.brands.forEach(function (o) { if (o.ah === x.id) b = o; });
+      if (!b || !b.pending || x.error) return;
+      var groups = [];
+      (x.fcts || []).forEach(function (f) {
+        if (!f.series.length) return;
+        groups.push(f.name);
+        f.series.forEach(function (s) {
+          var id = "ah-" + s.id;
+          if (seen[id]) return;
+          seen[id] = 1;
+          D.models.push({
+            id: id, brand: b.id, name: s.name, price: s.price, group: f.name, level: s.level || "", energy: s.energy || "",
+            url: AH_URL + "series-" + s.id + ".html", pending: true, ah: s.id,
+            policies: [], bundles: [], matrixTodo: [], history: [], issues: [], updated: data.fetchedAt || "", listed: true
+          });
+        });
+      });
+      b.groups = groups;
+    });
+  }
+  /* ---------- 采集到的政策挂到车型上 ----------
+   * data/collected.json（tools/build_collected.py 生成）：models 里每款车的 policies（官网的 A 级 + 经销商挂牌的 B 级）、
+   * 官网车型页地址；brands 里是“查过”的品牌。挂上政策的车型不再是“待采集”；查过的品牌里没采到政策的车型显示“官网未列”。 */
+  function applyCollected(C) {
+    if (!C || !C.models) return;
+    if (C.asOf && C.asOf > D.asOf) D.asOf = C.asOf;   /* 页眉的“数据截至”跟着最新一次采集走 */
+    var byId = {};
+    D.models.forEach(function (m) { byId[m.id] = m; });
+    Object.keys(C.sources || {}).forEach(function (k) { D.sources[k] = C.sources[k]; });
+    /* 人工整理文件里按品牌通用写的政策（问界推荐官、问界汽车积分）：同 policy-data.js 的 brandPolicies，每款问界自动带上 */
+    Object.keys(C.brandPolicies || {}).forEach(function (k) {
+      D.brandPolicies[k] = (D.brandPolicies[k] || []).concat((C.brandPolicies[k] || []).filter(function (p) { return D.types[p.type] && p.value; }).map(clone));
+    });
+    Object.keys(C.models || {}).forEach(function (k) {
+      var m = byId[k], c = C.models[k], pols = (c.policies || []).filter(function (p) { return D.types[p.type] && p.value; });
+      if (!m || !pols.length) return;
+      /* 手写的“待确认”条目（媒体报道、预售期信息）里，官网数据没覆盖到的类别留着：ES8 采到了电池租用服务，焕新礼金券的报道还在 */
+      (m.policies || []).forEach(function (p) {
+        if (p.status === "todo" && !pols.some(function (q) { return q.type === p.type && q.status === "active"; }) && !pols.some(function (q) { return q.type === p.type && q.value === p.value; })) pols.push(clone(p));
+      });
+      m.policies = pols.map(clone);
+      if (c.official) m.official = { label: brand(m.brand).name + "官网车型页", url: c.official };
+      if (c.perkNote) m.perkNote = c.perkNote;
+      m.pending = false;
+      m.updated = C.asOf || m.updated;
+    });
+    Object.keys(C.brands || {}).forEach(function (bid) {
+      var b = D.brands.filter(function (x) { return x.id === bid; })[0];
+      if (!b || !b.pending) return;
+      b.pending = false;
+      modelsOf(bid).forEach(function (m) { m.pending = false; });
+    });
+    var left = D.brands.filter(function (b) { return b.pending; }).length;
+    applyValidity(C);
+    D.notes.method = (D.notes.method || []).map(function (s) {
+      return s.indexOf("其余 ") ? s : "其余品牌的车系清单来自汽车之家“车型大全”（" + (C.fetchedAt || "2026-12-07") + " 采集）。已查 " + (D.brands.length - left) + " 个品牌：官网政策由脚本抓取，经销商挂牌来自汽车之家（北京等地门店自己发布的报价）；还有 " +
+        left + " 个品牌没查，页面上标“待采集”、排在后面。";
+    });
+  }
+  /* 奔驰：官网购车方案页的脚注里的有效期。collected.json 里按官网车型页路径记（site:suv/glc-l），这里挂到同一路径的车型上；
+   * 政策本身仍是 lineups.js 里人工整理的那一份，这里只补日期（见 withValidity） */
+  var BENZ_URL = "https://www.mercedes-benz.com.cn/vehicles/";
+  function span(s) {            /* “2026-10-01 至 2026-12-31” 写成 “2026-10-01 至 12-31”，同一年只写一次年份 */
+    var p = String(s || "").split(" 至 ");
+    return p.length === 2 && p[0].slice(0, 5) === p[1].slice(0, 5) ? p[0] + " 至 " + p[1].slice(5) : s;
+  }
+  function applyValidity(C) {
+    var byPath = {};
+    D.models.forEach(function (m) { if (m.url && m.url.indexOf(BENZ_URL) === 0) byPath[m.url.slice(BENZ_URL.length).replace(/\.html$/, "").toLowerCase()] = m; });
+    Object.keys(C.models || {}).forEach(function (k) {
+      if (k.indexOf("site:") !== 0) return;
+      var m = byPath[k.slice(5)], c = C.models[k];
+      if (!m || !c.until) return;
+      m.validity = { until: span(c.until), insurance: span(c.untilInsurance) };
+    });
+  }
+  var LINEUP_FILE = "data/autohome-lineups.json";
+  var COLLECT_FILE = "data/collected.json";
+  function boot() {
+    var lineup = null, collected = null, left = 2;
+    function done() {
+      if (--left) return;
+      if (lineup) buildExtra(lineup);
+      applyCollected(collected);
+      orderAll(); init();
+    }
+    function grab(url, keep) {
+      var x = new XMLHttpRequest();
+      x.open("GET", url, true);
+      x.onload = function () {
+        if (x.status && x.status >= 400) { if (url === LINEUP_FILE) loadFailed = true; }   /* 直接双击打开网页（file://）时有的浏览器给 0，有的直接报错，都按没读到处理 */
+        else { try { keep(JSON.parse(x.responseText)); } catch (e) { if (url === LINEUP_FILE) loadFailed = true; } }
+        done();
+      };
+      x.onerror = function () { if (url === LINEUP_FILE) loadFailed = true; done(); };
+      x.send();
+    }
+    grab(LINEUP_FILE, function (d) { lineup = d; });
+    grab(COLLECT_FILE, function (d) { collected = d; });
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
+  else boot();
+})();

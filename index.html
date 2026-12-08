@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN" data-view="internal">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>全系车型商务政策速览</title>
+  <meta name="description" content="主流车企全系在售车型的现行销售与会员政策（新购权益、再购权益、好友推荐、金融方案、置换补贴、会员积分），每条带出处。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffffff'/%3E%3Crect x='1' y='3' width='14' height='2' fill='%2315171a'/%3E%3Crect x='1' y='7' width='14' height='1' fill='%23c8ccd2'/%3E%3Crect x='1' y='10' width='14' height='1' fill='%23c8ccd2'/%3E%3Crect x='1' y='13' width='14' height='1' fill='%23c8ccd2'/%3E%3C/svg%3E">
+  <script>
+    /* 本机预览每次都拿最新文件：文件名带打开时刻做参数绕开浏览器缓存（样式和脚本都会改，缓存会让页面半新半旧） */
+    document.write('<link rel="stylesheet" href="main.css?r=' + Date.now() + '">');
+    try {
+      if (localStorage.getItem("pr-view") === "client") document.documentElement.setAttribute("data-view", "client");
+    } catch (e) {}
+  </script>
+  <!-- 分享表的样式。导出图片时这一段会原样带进图片里，所以必须是自包含的。 -->
+  <style id="sheet-css">
+.sheet {
+  width: 1500px; min-height: 620px; padding: 56px 64px 40px; background: #ffffff; color: #15171a;
+  display: flex; flex-direction: column;
+  font: 15px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+.sheet, .sheet * { box-sizing: border-box; }
+.sheet h2, .sheet p { margin: 0; }
+.sh-title { font-size: 30px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; }
+.sh-meta { margin-top: 8px; font-size: 13px; color: #555b63; }
+.sh-t { width: 100%; margin-top: 18px; table-layout: fixed; border-collapse: collapse; font-size: 15px; line-height: 1.5; border-top: 2px solid #15171a; border-bottom: 2px solid #15171a; }
+.sh-t th, .sh-t td { padding: 11px 12px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.sh-t thead th { font-size: 13px; font-weight: 600; color: #454a52; border-bottom: 1px solid #15171a; white-space: nowrap; }
+.sh-t tbody tr + tr > * { border-top: 1px solid #e3e5e9; }
+.sh-t tr.grp > * { padding: 9px 12px; background: #f0f2f5; border-top: 1px solid #c8ccd2; font-size: 15px; font-weight: 600; white-space: nowrap; }
+.sh-t td.model { font-weight: 600; }
+.sh-t td.price { white-space: nowrap; color: #555b63; }
+.sh-t td.none { color: #6b7280; }
+.sh-t td.todo, .sheet .red { color: #b42318; }
+.sh-t td.last { white-space: nowrap; color: #454a52; }
+.sh-t .tk { margin-left: 6px; font-size: 12px; color: #b42318; white-space: nowrap; }
+.sh-foot { margin-top: 18px; padding-top: 10px; border-top: 1px solid #c8ccd2; font-size: 12.5px; line-height: 1.7; color: #555b63; }
+.sh-foot + .sh-foot { margin-top: 4px; padding-top: 0; border-top: 0; }
+
+/* 竖版长图：一款一块，六类政策逐行。750 宽，按手机屏宽显示时字号正好；给微信里看的人用。 */
+.sheet h3 { margin: 0; }
+.sheet.is-tall { width: 750px; min-height: 0; padding: 64px 48px 52px; font-size: 28px; }
+.sheet.is-tall .sh-title { font-size: 40px; }   /* 默认标题 15 个多字身，40 时正好一行 */
+.sheet.is-tall .sh-meta { margin-top: 12px; font-size: 22px; line-height: 1.6; }
+.is-tall .sh-list { margin-top: 32px; border-top: 3px solid #15171a; }
+.is-tall .sh-grp { padding: 22px 0 14px; border-bottom: 1px solid #c8ccd2; font-size: 28px; font-weight: 600; }
+.is-tall .sh-grp + .sh-m { padding-top: 26px; }
+.is-tall .sh-m { padding: 34px 0 30px; border-bottom: 1px solid #c8ccd2; }
+.is-tall .sh-list .sh-m:last-child { border-bottom: 3px solid #15171a; }
+.is-tall .sh-name { font-size: 34px; line-height: 1.3; font-weight: 600; }
+.is-tall .sh-sub { margin-top: 6px; font-size: 22px; color: #555b63; }
+.is-tall .sh-rows { margin-top: 18px; }
+.is-tall .sh-r { display: flex; align-items: baseline; gap: 20px; padding: 12px 0; border-top: 1px solid #e3e5e9; }
+.is-tall .sh-k { flex: none; width: 168px; font-size: 23px; line-height: 1.5; color: #454a52; }
+.is-tall .sh-v { flex: 1; min-width: 0; font-size: 28px; line-height: 1.5; overflow-wrap: anywhere; }
+.is-tall .sh-v.none { color: #6b7280; }
+.is-tall .sh-v.todo { color: #b42318; }
+.is-tall .tk { margin-left: 10px; font-size: 20px; }
+.is-tall .sh-foot { margin-top: 24px; font-size: 21px; line-height: 1.7; }
+.is-tall .sh-foot + .sh-foot { margin-top: 4px; }
+  </style>
+  <style id="page-rule"></style>
+</head>
+<body>
+  <!--
+    THESIS: 一张行情数据表式的总表就是整个产品：70 来个主流品牌平铺，查到政策的品牌在前、车型全部展开；还没查到的在后、折叠成一段（列出在售车系）。勾选即成分享表。页面上只放数据，不放说明。不做“侧栏卡片仪表盘”，不做成排胶囊标签。
+    OWN-WORLD: 浅灰底上一块白色圆角面板（shadcn/ui 任务表的做法），标题加数量，细线行，状态用小图标（Semi Design 的做法）。不用黑粗线、不用灰色横带，免得像 Excel。唯一的蓝给当前位置、勾选、链接和主按钮；红只给“待确认”。单一无衬线字体，数字等宽。
+    STORY: 顶栏搜索直达；左栏按阵营分组、点品牌看这个品牌；页签在全部与已选之间切换；工具条上一键生成对比表。点车型名进入词条式详情。查到了的品牌会自动排到所属阵营的最前面。
+    FIRST VIEWPORT: 58px 顶栏（站名 · 日期 ｜ 版本 ｜ 搜索框）→ 白色面板（标题 → 页签与操作 → 数据表 → 表下图例），左边 236px 阵营与品牌栏。
+    PHONE: 960 以内左栏成横滑的阵营条，车型一款一段（类别名 + 内容逐行读，不用左右滑）；760 以内把固定不动的部分压到最少，“生成分享表”落在面板底栏；分享表给竖版长图（一款一块），导出的图在微信里不用放大就能看清。
+    FORM: 骨架 user-pinned“行情数据表式”（东方财富 / MarkLines），观感取自 GitHub 上 shadcn/ui 与 Semi Design 的表格，勾选导出照 PubMed。未掷骰。
+    FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+  -->
+
+  <header class="top">
+    <a class="site" href="#/">
+      <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><rect x="1" y="2.6" width="18" height="3.4" rx="1" fill="currentColor"></rect><rect x="1" y="8.3" width="11" height="3.4" rx="1" fill="currentColor" opacity="0.55"></rect><rect x="1" y="14" width="15" height="3.4" rx="1" fill="currentColor" opacity="0.3"></rect></svg>
+      <span>全系车型商务政策速览</span>
+    </a>
+    <span class="asof">数据截至 <time id="asof">—</time></span>
+    <span class="grow"></span>
+    <div class="seg" role="group" aria-label="版本">
+      <button type="button" data-view-btn="internal" aria-pressed="true">内部版</button>
+      <button type="button" data-view-btn="client" aria-pressed="false">对外版</button>
+    </div>
+    <div class="search">
+      <span class="ico" aria-hidden="true"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"></circle><path d="M10.5 10.5 14 14"></path></svg></span>
+      <input id="q" type="search" placeholder="搜索车型或政策…" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="搜索车型或政策">
+      <button type="button" class="clear" id="q-clear" hidden aria-label="清除搜索"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"></path></svg></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <nav class="side tree" id="tree" aria-label="品牌与车型"></nav>
+    <section class="main" id="stage"></section>
+  </div>
+
+  <div class="ovl" id="ovl" hidden role="dialog" aria-modal="true" aria-label="分享表">
+    <div class="ovl-bar">
+      <label class="ttl">标题<input id="sheet-title" maxlength="60"></label>
+      <div class="acts">
+        <button type="button" class="btn btn-primary" data-exp="png">下载图片</button>
+        <button type="button" class="btn" data-exp="pdf">导出 PDF</button>
+        <button type="button" class="btn" data-exp="copy">复制表格</button>
+      </div>
+      <button type="button" class="btn ovl-close" data-exp="close">关闭</button>
+    </div>
+    <div class="ovl-body">
+      <div class="ovl-stage">
+        <div class="ovl-fmt">
+          <div class="seg" role="group" aria-label="版式"><button type="button" data-fmt="wide" aria-pressed="false">横版对比表</button><button type="button" data-fmt="tall" aria-pressed="false">竖版长图</button></div>
+          <span id="ovl-hint"></span>
+        </div>
+        <div id="sheet-holder"></div>
+        <div id="png-holder" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="measure" aria-hidden="true"></div>
+  <div id="print-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script>
+    (function () {
+      var q = "?r=" + Date.now();
+      ["policy-data.js", "lineups.js", "brands.js", "main.js"].forEach(function (f) {
+        document.write('<script src="' + f + q + '"><\/script>');
+      });
+    })();
+  </script>
+</body>
+</html>
