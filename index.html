@@ -10,7 +10,11 @@
     /* 本机预览每次都拿最新文件：文件名带打开时刻做参数绕开浏览器缓存（样式和脚本都会改，缓存会让页面半新半旧） */
     document.write('<link rel="stylesheet" href="main.css?r=' + Date.now() + '">');
     try {
-      if (localStorage.getItem("pr-view") === "client") document.documentElement.setAttribute("data-view", "client");
+      /* 线上地址第一次打开默认对外版（发给客户看）；本机预览仍默认内部版。选过版本的（localStorage 里有）尊重他的选择 */
+      if (!localStorage.getItem("pr-view") && /(^|\.)github\.io$|(^|\.)pages?\.dev$/.test(location.hostname)) {
+        localStorage.setItem("pr-view", "client");
+        document.documentElement.setAttribute("data-view", "client");
+      } else if (localStorage.getItem("pr-view") === "client") document.documentElement.setAttribute("data-view", "client");
     } catch (e) {}
   </script>
   <!-- 分享表的样式。导出图片时这一段会原样带进图片里，所以必须是自包含的。 -->
