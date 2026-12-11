@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>政策录入后台 · 全系车型商务政策速览</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%23ffffff'/%3E%3Crect x='1' y='3' width='14' height='2' fill='%2315171a'/%3E%3Crect x='1' y='7' width='14' height='1' fill='%23c8ccd2'/%3E%3Crect x='1' y='10' width='14' height='1' fill='%23c8ccd2'/%3E%3Crect x='1' y='13' width='14' height='1' fill='%23c8ccd2'/%3E%3C/svg%3E">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f5f6f8; color: #15171a; font: 400 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif; font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+    a { color: #1f4fb8; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .top { display: flex; align-items: baseline; gap: 14px; padding: 14px 20px; background: #fff; border-bottom: 1px solid #e1e4e8; }
+    .top h1 { margin: 0; font-size: 17px; font-weight: 600; }
+    .top .hint { color: #646b74; font-size: 13px; }
+    .wrap { max-width: 1180px; margin: 0 auto; padding: 16px 20px 60px; }
+    textarea#paste { display: block; width: 100%; min-height: 170px; padding: 10px 12px; border: 1px solid #e1e4e8; border-radius: 8px; background: #fff; font: inherit; resize: vertical; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; align-items: center; }
+    button { font: inherit; padding: 7px 14px; border: 1px solid #e1e4e8; border-radius: 8px; background: #fff; cursor: pointer; }
+    button:hover { background: #f6f8fb; }
+    button.primary { background: #1f4fb8; border-color: #1f4fb8; color: #fff; }
+    button.primary:hover { background: #1a44a0; }
+    button:disabled { opacity: 0.5; cursor: default; }
+    .tip { color: #646b74; font-size: 12.5px; }
+    .entry { margin-top: 14px; padding: 12px 14px; border: 1px solid #e1e4e8; border-radius: 10px; background: #fff; }
+    .entry .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; }
+    .entry label { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; color: #474d56; min-width: 0; }
+    .entry input, .entry select, .entry textarea { font: inherit; padding: 6px 8px; border: 1px solid #e1e4e8; border-radius: 6px; background: #fff; min-width: 0; }
+    .entry textarea { resize: vertical; min-height: 44px; }
+    .entry .src { grid-column: span 2; }
+    .entry .tools { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+    .entry .det { color: #646b74; font-size: 12.5px; }
+    .entry.bad { border-color: #f0c7c2; }
+    .entry .rm { border: 0; background: none; color: #646b74; font-size: 12.5px; padding: 4px 6px; }
+    .entry .rm:hover { color: #b42318; }
+    #toast { position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: #15171a; color: #fff; padding: 9px 16px; border-radius: 8px; font-size: 13.5px; }
+    [hidden] { display: none !important; }
+    @media (max-width: 760px) { .entry .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .entry .src { grid-column: span 2; } }
+  </style>
+  <script src="policy-data.js"></script>
+  <script src="lineups.js"></script>
+  <script src="brands.js"></script>
+</head>
+<body>
+  <div class="top">
+    <h1>政策录入后台</h1>
+    <span class="hint">贴进文字 → 自动识别品牌 / 车型 / 类别 / 有效期 → 逐条核对 → 写入本浏览器（打开 <a href="index.html">站点</a> 即可见）或导出 JSON 交回合并进正式数据。</span>
+  </div>
+  <div class="wrap">
+    <textarea id="paste" placeholder="把政策原文贴到这里。一行一条；品牌、车型写在行首或单独一行，下面的行归它。例如：&#10;蔚来 ES8&#10;2025Q3｜复购：ES8 车型 12,000 元，其他车型 8,000 元（截至 2026-12-31）"></textarea>
+    <div class="bar">
+      <button type="button" class="primary" id="parse">识别并拆条</button>
+      <button type="button" id="sample">填入示例（重购&amp;推荐购研究）</button>
+      <button type="button" id="clear">清空</button>
+      <span class="tip" id="ptip"></span>
+    </div>
+    <div id="rows"></div>
+    <div class="bar" id="commitbar" hidden>
+      <button type="button" class="primary" id="write">全部写入本浏览器</button>
+      <button type="button" id="export">导出 JSON 文件</button>
+      <span class="tip">写入 = 存进这个浏览器的“人工填写”，打开站点立刻能看到；导出 = 存个文件交回，由我核对后并进正式数据（所有访问者可见）。</span>
+    </div>
+  </div>
+  <div id="toast" hidden></div>
+  <script src="admin.js"></script>
+</body>
+</html>
