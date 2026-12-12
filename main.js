@@ -23,6 +23,7 @@
     tab: "all",            // all 全部车型 | sel 已选车型
     q: "",                 // 搜索词（小写、单空格分隔）
     only: false,           // 只看有政策的
+    sortCol: null,         // 按哪个政策类别排序（点表头切换）：该类别有数据的品牌、车型排到最前面
     version: "internal",   // internal 内部版 | client 对外版
     manual: [],
     formOpen: null,
@@ -292,6 +293,40 @@
     return !state.q || textMatch(m);
   }
   function listModels() { return D.models.filter(matches); }
+  /* 按某个政策类别排序（点表头）：该类别有信息的品牌排前面（覆盖率高、核实过的多者优先），品牌内该类别有内容的车型也靠前。
+   * 再点一次表头回到默认的品牌顺序。 */
+  function catHas(m, t) {
+    var c = String((cellsOf(m).cells[t] || "")).trim();
+    return c && c !== "—" ? (c === "待确认" ? 1 : 2) : 0;
+  }
+  function catSortBrands(brands, ms) {
+    var t = state.sortCol, stats = {};
+    ms.forEach(function (m) {
+      var s = stats[m.brand] = stats[m.brand] || { listed: 0, strong: 0, weak: 0, rank: 999 };
+      s.listed++;
+      var v = catHas(m, t);
+      if (v === 2) s.strong++; else if (v === 1) s.weak++;
+    });
+    var b0 = {};
+    D.brands.forEach(function (b, i) { b0[b.id] = i; });
+    return brands.slice().sort(function (a, c) {
+      var x = stats[a.id], y = stats[c.id];
+      var ha = x && (x.strong + x.weak), hc = y && (y.strong + y.weak);
+      if (!ha && !hc) return b0[a.id] - b0[c.id];              // 两家都没数据的保持默认顺序
+      if (!hc) return -1;                                      // 有数据的排前面
+      if (!ha) return 1;
+      var da = x.strong / x.listed, dc = y.strong / y.listed;  // 核实过的覆盖率（“待确认”不算完整）
+      if (da !== dc) return dc - da;
+      var wa = ha / x.listed, wc = hc / y.listed;              // 连待确认一起算的覆盖率作次序
+      if (wa !== wc) return wc - wa;
+      if (x.strong !== y.strong) return y.strong - x.strong;   // 再比核实过的条数
+      return (a.rank == null ? 999 : a.rank) - (c.rank == null ? 999 : c.rank);
+    });
+  }
+  function catSortRows(rows) {
+    var t = state.sortCol;
+    return rows.slice().sort(function (a, c) { return catHas(c, t) - catHas(a, t); });
+  }
 
   /* ---------- 写给内部的句子（对外版整句不显示） ---------- */
   var INTERNAL_WORDS = /门店确认|未回源核实|需补采|要盯|需在订车页|有防护|待采集|进不去|被拒/;
@@ -564,11 +599,16 @@
     html += '<table class="tbl' + (flat ? " is-flat" : "") + '">' + COLS + (flat ? "" : "<thead><tr>" +
       '<th class="c-sel"><input type="checkbox" id="sel-all" aria-label="全选当前列出的车型"' + (ms.length && ms.every(isSel) ? " checked" : "") + "></th>" +
       '<th class="c-name">车型</th><th class="c-price">指导价</th>' +
-      TYPE_ORDER.map(function (t) { return "<th>" + esc(D.types[t]) + "</th>"; }).join("") +
+      TYPE_ORDER.map(function (t) {
+        var on = state.sortCol === t;
+        return '<th class="c-cat' + (on ? " is-sort" : "") + '" data-cat="' + t + '"' + (on ? ' aria-sort="descending"' : "") + ' title="点一下：该类别有信息的品牌排到最前面，再点恢复">' + esc(D.types[t]) + (on ? " ▾" : "") + "</th>";
+      }).join("") +
       '<th class="c-grade">级别</th></tr></thead>');
-    D.brands.forEach(function (b) {
+    var brands = state.sortCol ? catSortBrands(D.brands.filter(function (b) { return ms.some(function (m) { return m.brand === b.id; }); }), ms) : D.brands;
+    brands.forEach(function (b) {
       var rows = ms.filter(function (m) { return m.brand === b.id; });
       if (!rows.length) return;
+      if (state.sortCol) rows = catSortRows(rows);
       html += '<tbody class="brand">' + bandHtml(b, rows);
       if ((b.pending || b.tier === 1) && fold) html += foldRow(rows, flat, b);
       else rows.forEach(function (m) { html += rowHtml(m); });
@@ -1074,7 +1114,7 @@
     onRoute();
 
     document.addEventListener("click", function (e) {
-      var t = e.target.closest("[data-tab],[data-clear-sel],[data-caret],[data-open-sheet],[data-table-copy],[data-exp],[data-fmt],[data-form],[data-cancel],[data-edit],[data-del],[data-backup],[data-back],[data-clear-q],[data-clear-only],[data-more],#q-clear");
+      var t = e.target.closest("[data-tab],[data-clear-sel],[data-caret],[data-open-sheet],[data-table-copy],[data-exp],[data-fmt],[data-form],[data-cancel],[data-edit],[data-del],[data-backup],[data-back],[data-clear-q],[data-clear-only],[data-more],[data-cat],#q-clear");
       /* 点在勾选框周围的空白上也算点勾选框（手机上指头按不准 20 像素的小方块） */
       var cell = e.target.closest("td.c-sel");
       if (cell) {
@@ -1085,6 +1125,11 @@
       if (!t) return;
       var act, rec, node;
       if (t.hasAttribute("data-tab")) setTab(t.getAttribute("data-tab"));
+      else if (t.hasAttribute("data-cat")) {                 /* 表头点类别：该类别有信息的品牌、车型排前面；再点恢复 */
+        var catt = t.getAttribute("data-cat");
+        state.sortCol = state.sortCol === catt ? null : catt;
+        renderMain(true);
+      }
       else if (t.hasAttribute("data-fmt")) { state.fmt = t.getAttribute("data-fmt"); renderSheet(); }
       else if (t.hasAttribute("data-clear-sel")) { applySelection([]); renderMain(); toast("已清除全部勾选。"); }
       else if (t.hasAttribute("data-caret")) {

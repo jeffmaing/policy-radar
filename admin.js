@@ -74,23 +74,30 @@
     });
     return hit;
   }
+  var lastTok = "";                                  // matchModel 尾词命中的那个词（contextOnly 里要从行里删掉）
   function matchModel(text, bid) {
     var t = norm(text), hit = null;
+    lastTok = "";
     var pool = bid && BY_BRAND[bid] ? BY_BRAND[bid] : MODELS;
     pool.forEach(function (m) {
       var n = norm(m.name);
       if (n.length >= 2 && t.indexOf(n) >= 0 && (!hit || n.length > norm(hit.name).length)) hit = m;
     });
     if (hit) return hit;
-    /* 站点里的车型名常带后缀（“ES8 六/七座版”）：拿头一段的词（ES8、G7）去凑，凑上多个取名字最短的 */
+    /* 站点里的车型名常带后缀（“ES8 六/七座版”）：拿头一段的词（ES8、G7）去凑，凑上多个取名字最短的。
+     * 品牌名本身（奥迪、BMW）不算——不然“奥迪 A6L”会凑到“全新奥迪Q5L”。 */
+    var banned = [];
+    D.brands.forEach(function (b) { if (b.id === bid) { banned.push(norm(b.name)); (ALIAS[bid] || []).forEach(function (a) { banned.push(norm(a)); }); } });
     var head = text.split(/[｜:：]/)[0];               // 用原文分词（不去空格），“蔚来 ES8”才能拆出 ES8
     var toks = head.split(/[^A-Za-z0-9\u4e00-\u9fff]+/).filter(function (w) {
-      return w.length >= 2 && !/^(?:20\d{2}|Q[1-4]|[0-9.]+)$/.test(w);
+      return w.length >= 2 && !/^(?:20\d{2}|Q[1-4]|[0-9.]+)$/.test(w) && banned.indexOf(w) < 0 && banned.indexOf(norm(w)) < 0;
     });
     pool.forEach(function (m) {
       var n = norm(m.name);
       toks.forEach(function (w) {
-        if (n.indexOf(w) >= 0 && (!hit || n.length < norm(hit.name).length)) hit = m;
+        if (n.indexOf(w) >= 0) {
+          if (!hit || n.length < norm(hit.name).length) { hit = m; lastTok = w; }
+        }
       });
     });
     return hit;
@@ -112,9 +119,9 @@
   }
   function detectStatus(text) { return /取消|停止|下线|已结束|不再/.test(text) ? "ended" : "active"; }
   /* 这一行是不是只写了品牌、车型和上市时间（后面没有任何政策内容）：是的话只拿来定上下文，不成条 */
-  function contextOnly(line, brandAlias, modelName) {
+  function contextOnly(line, brandAlias, modelName, modelTok) {
     var rest = norm(line);
-    [brandAlias, modelName].forEach(function (a) { if (a) rest = rest.split(norm(a)).join(""); });
+    [brandAlias, modelName, modelTok].forEach(function (a) { if (a) rest = rest.split(norm(a)).join(""); });
     rest = rest.replace(/（[^）]*）|\([^)]*\)/g, "").replace(/20\d{2}\s*年?(\.\d{1,2})?|Q[1-4]|[上市首发自]/g, "");
     if (!rest) return true;
     return /^[A-Za-z\u4e00-\u9fff]{0,6}\d{1,4}$/.test(rest);   // 剩下“新世代iX3”“GLC300”这种纯车型号的，也只是头行
@@ -137,18 +144,20 @@
         });
       }
       var brand = matchBrand(line.split(/[｜:：]/)[0].slice(0, 20));   // 品牌写在行首：只看冒号前的一段，别把行中“乐道/萤火虫车主”这类别家提法当品牌
+      var alias = brand ? brand.a : '';
       var model = null;
       if (brand) model = matchModel(line, brand.id);
-      if (!brand && cur) { brand = cur.brand; model = matchModel(line, brand.id) || cur.model; }
-      if (model) brand = { id: model.brand, a: "" };
-      if (brand && contextOnly(line, brand.a, model ? model.name : "")) { cur = { brand: brand, model: model }; return; }
-      if (brand) cur = { brand: brand, model: model };
-      else {                                           // 既没有品牌也没有上下文：标红让人工选
-        out.push(mkRow(null, null, content, srcHint, line));
+      if (!brand && cur) { brand = cur.brand; alias = cur.alias || alias; model = matchModel(line, brand.id) || cur.model; }
+      if (model) brand = { id: model.brand, a: alias };
+      if (!brand) {
+        if (/(快讯|速览|简报|周报|汇总|纪要|研究)/.test(line)) return;   // 标题、小节名：不成条
+        out.push(mkRow(null, null, content, srcHint, line));            // 认不出品牌的：标红让人工选
         return;
       }
+      if (contextOnly(line, alias, model ? model.name : '', model ? lastTok : '')) { cur = { brand: brand, model: model, alias: alias }; return; }
+      cur = { brand: brand, model: model, alias: alias };
       var t = detectType(content);
-      out.push(mkRow(brand.id, model ? model.id : "", content, srcHint, line, t));
+      out.push(mkRow(brand.id, model ? model.id : '', content, srcHint, line, t));
     });
     return out;
   }

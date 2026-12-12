@@ -200,6 +200,10 @@ input[type="checkbox"] { width: 15px; height: 15px; margin: 0; flex: none; accen
 .tbl .mname { color: var(--ink); font-weight: 500; }
 .tbl .grp { display: block; margin-top: 2px; color: var(--ink-3); font-size: 12px; }
 .tbl th.c-price, .tbl td.c-price { text-align: right; white-space: nowrap; color: var(--ink-2); }
+/* 表头点类别：按该维度信息完整度排品牌；正在排序的那一列高亮 */
+.tbl th.c-cat { cursor: pointer; user-select: none; }
+.tbl th.c-cat:hover { color: var(--accent); }
+.tbl th.c-cat.is-sort { color: var(--accent); }
 .tbl td.none { color: var(--ink-3); }
 .tbl td.todo { color: var(--signal); }
 .tbl .tk { margin-left: 6px; color: var(--signal); font-size: 12px; white-space: nowrap; }

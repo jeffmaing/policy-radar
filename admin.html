@@ -37,9 +37,12 @@
     [hidden] { display: none !important; }
     @media (max-width: 760px) { .entry .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .entry .src { grid-column: span 2; } }
   </style>
-  <script src="policy-data.js"></script>
-  <script src="lineups.js"></script>
-  <script src="brands.js"></script>
+  <script>
+    /* 每次都拿最新文件：文件名带打开时刻做参数，绕开浏览器缓存 */
+    document.write('<script src="policy-data.js?r=' + Date.now() + '"><\/script>');
+    document.write('<script src="lineups.js?r=' + (Date.now() + 1) + '"><\/script>');
+    document.write('<script src="brands.js?r=' + (Date.now() + 2) + '"><\/script>');
+  </script>
 </head>
 <body>
   <div class="top">
@@ -62,6 +65,8 @@
     </div>
   </div>
   <div id="toast" hidden></div>
-  <script src="admin.js"></script>
+  <script>
+    document.write('<script src="admin.js?r=' + (Date.now() + 3) + '"><\/script>');
+  </script>
 </body>
 </html>
