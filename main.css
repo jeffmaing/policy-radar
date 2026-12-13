@@ -527,3 +527,47 @@ input[type="checkbox"] { width: 15px; height: 15px; margin: 0; flex: none; accen
   #print-root .is-tall .tk { margin-left: 6px; font-size: 10px; }
   #print-root .is-tall .sh-foot { margin-top: 10px; font-size: 10.5px; }
 }
+
+/* ---------- 质感层：对齐 shadcn / Semi 的细节（2026-12-12） ----------
+ * 骨架一样的情况下，差距都在这一层：150ms 过渡、行悬浮、状态徽章、细滚动条、弹层入场、卡片悬浮。 */
+
+/* 1. 交互元素统一 150ms 过渡（shadcn 的节奏） */
+button, .linkbtn, .tabs button, .seg button, .side a, input, select, textarea, .tbl th.c-cat, .d-card, .who {
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.btn:active, .seg button:active, .tabs button:active { transform: translateY(0.5px); }
+
+/* 2. 级别列徽章化：字母放进小圆片里，底色按 A / B 区分 */
+.tbl td.c-grade .g, .side .t-models a .g { border-radius: 999px; }
+.tbl td.c-grade .g { padding: 2px 9px; font-size: 12.5px; background: var(--panel); border: 1px solid var(--rule-2); }
+.tbl td.c-grade .g.g-A { background: var(--accent-soft); border-color: #d5e2f8; color: #1d4ed8; }
+.tbl td.c-grade .g.g-A svg { color: #1d4ed8; }
+.tbl td.c-grade .g.g-B { background: #f2f3f5; color: var(--ink-2); }
+.tbl td.c-grade .g.g-AB { background: linear-gradient(90deg, var(--accent-soft) 50%, #f2f3f5 50%); }
+.tbl td.c-grade .g.g-none { background: transparent; border-color: transparent; }
+
+/* 3. “待确认”从裸红字变成软红底徽章 */
+.tbl .tk, .pol .mk .todo, .sh-m .tk { padding: 1px 7px; border-radius: 4px; background: rgba(180, 35, 24, 0.07); }
+.tbl td.todo { color: var(--signal); }
+
+/* 4. 详情卡片悬浮：边框变深、阴影加深一档（GitHub 卡片的做法） */
+.d-card:hover { border-color: #ccd1d8; box-shadow: 0 2px 8px rgba(16, 24, 40, 0.08); }
+
+/* 5. 细滚动条（macOS/Windows 都收敛成一条细灰） */
+.panel-scroll, .side, .ovl-body, .entry textarea { scrollbar-width: thin; scrollbar-color: #c9ced6 transparent; }
+.panel-scroll::-webkit-scrollbar, .side::-webkit-scrollbar, .ovl-body::-webkit-scrollbar { width: 10px; height: 10px; }
+.panel-scroll::-webkit-scrollbar-thumb, .side::-webkit-scrollbar-thumb, .ovl-body::-webkit-scrollbar-thumb {
+  background: #c9ced6; border: 3px solid transparent; border-radius: 8px; background-clip: padding-box;
+}
+.panel-scroll::-webkit-scrollbar-thumb:hover, .side::-webkit-scrollbar-thumb:hover, .ovl-body::-webkit-scrollbar-thumb:hover { background-color: #aab1ba; }
+.panel-scroll::-webkit-scrollbar-track, .side::-webkit-scrollbar-track, .ovl-body::-webkit-scrollbar-track { background: transparent; }
+
+/* 6. 弹层入场：分享表从下方 6px 浮入 + 淡入（shadcn Dialog 的节奏） */
+@keyframes rise-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.ovl .ovl-bar, .ovl .ovl-body { animation: rise-in 0.16s ease-out; }
+
+/* 7. 行悬浮用 td 上色（粘住首列的背景继承才不会断层），只给桌面端 */
+@media (min-width: 961px) {
+  .tbl tbody tr:hover td { background: var(--hover); }
+  .tbl tbody tr.sel:hover td, .tbl tbody tr.sel td { background: var(--accent-soft); }
+}
