@@ -571,3 +571,216 @@ button, .linkbtn, .tabs button, .seg button, .side a, input, select, textarea, .
   .tbl tbody tr:hover td { background: var(--hover); }
   .tbl tbody tr.sel:hover td, .tbl tbody tr.sel td { background: var(--accent-soft); }
 }
+
+/* ---------- 封面（总览）：打开站点先看到的一屏 ----------
+ * 一条指标卡 + 整体（权益形态、六类场景、30 天内到期）+ 分板块情况 + 板块对比。白卡、细线；蓝色系给花钱的权益，红只给“待确认”。 */
+.cover { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: #c9ced6 transparent; }
+.cover::-webkit-scrollbar { width: 10px; height: 10px; }
+.cover::-webkit-scrollbar-thumb { background: #c9ced6; border: 3px solid transparent; border-radius: 8px; background-clip: padding-box; }
+.cover::-webkit-scrollbar-thumb:hover { background-color: #aab1ba; }
+.cover::-webkit-scrollbar-track { background: transparent; }
+.cover-in { max-width: 1480px; margin: 0 auto; padding: 2px 2px 28px; }
+
+.cv-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 16px; padding: 6px 4px 16px; }
+.cv-head h2 { margin: 0; font-size: 24px; line-height: 1.2; font-weight: 600; letter-spacing: -0.015em; }
+.cv-head .desc { margin: 7px 0 0; color: var(--ink-3); font-size: 14px; }
+.cv-head .btn { flex: none; height: 36px; padding: 0 16px; }
+
+/* 指标条：一张卡，竖线分成五格；每格的细横条是这一格数占全部的比例 */
+.cv-kpi { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: hidden; background: #fff; border: 1px solid var(--rule-2); border-radius: var(--radius); box-shadow: var(--shadow); }
+.kpi { min-width: 0; padding: 16px 18px 15px; }
+.kpi + .kpi { border-left: 1px solid var(--rule-2); }
+.kpi-l, .kpi-v, .kpi-s { margin: 0; }
+.kpi-l { color: var(--ink-3); font-size: 12.5px; }
+.kpi-v { margin-top: 6px; font-size: 28px; line-height: 1.1; font-weight: 600; letter-spacing: -0.01em; }
+.kpi-v small { margin-left: 4px; color: var(--ink-3); font-size: 13.5px; font-weight: 400; letter-spacing: 0; }
+.kpi-bar { margin-top: 11px; }
+.kpi-s { margin-top: 7px; overflow: hidden; color: var(--ink-3); font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
+
+/* 分段横条：没占到的部分是底色 */
+.sbar { display: flex; gap: 1px; height: 6px; overflow: hidden; border-radius: 3px; background: #eef0f3; }
+.sbar.is-thick { height: 10px; border-radius: 5px; }
+.sbar i { display: block; height: 100%; }
+.sg-a { background: var(--accent); }
+.sg-ab { background: #7f9fda; }
+.sg-b { background: #c5cad2; }
+.sg-m { background: #b3b8c0; }
+.sg-todo { background: #eeb0a9; }
+.sg-p { background: #e3e6ea; }
+.sg-n { background: #eef0f3; }
+/* 六种权益形态：三种蓝由深到浅是花钱的三种（现金、置换、金融），两种灰是不直接花钱的（配置、服务），积分用深灰蓝 */
+.fs-cash { background: var(--accent); }
+.fs-tin { background: #7195de; }
+.fs-fin { background: #b9cbf0; }
+.fs-eqp { background: #b3b8c0; }
+.fs-svc { background: #dfe2e7; }
+.fs-pts { background: #5b6475; }
+.fs-oth { background: #eef0f3; }
+.sw { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(16, 24, 40, 0.06); }
+
+.cv-row { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 14px; align-items: stretch; margin-top: 14px; }
+.cv-col { display: grid; grid-template-rows: auto 1fr; gap: 14px; min-width: 0; }
+.cv-card { min-width: 0; padding: 16px 18px 12px; background: #fff; border: 1px solid var(--rule-2); border-radius: var(--radius); box-shadow: var(--shadow); }
+.cv-row + .cv-card, .cover-in > .cv-card + .cv-card { margin-top: 14px; }
+.cv-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 0 0 10px; }
+.cv-h h3 { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 600; }
+.cv-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--ink-3); font-size: 12.5px; }
+.cv-meta .sw { margin-left: 6px; }
+.cv-meta .sw:first-child { margin-left: 0; }
+
+.cv-t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cv-t th { padding: 0 10px 7px; color: var(--ink-3); font-size: 12px; font-weight: 500; text-align: left; white-space: nowrap; }
+.cv-t td { padding: 9px 10px; border-top: 1px solid var(--rule); vertical-align: middle; }
+.cv-t .num { text-align: right; white-space: nowrap; }
+.cv-t .nm { font-weight: 600; white-space: nowrap; }
+.cv-t th:first-child, .cv-t td:first-child { padding-left: 0; }
+.cv-t th:last-child, .cv-t td:last-child { padding-right: 0; }
+.cv-t td b { font-weight: 600; }
+.cv-t .zero { color: var(--ink-3); font-weight: 400; }
+/* 并列的小项（品牌、权益名）：一项一块，换行时在项与项之间断 */
+.its { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 14px; row-gap: 0; }
+.its .it { flex: none; white-space: nowrap; }
+
+/* 六类政策公开情况：一类一行，整行可点 */
+.cv-cat .c-bar { width: 23%; min-width: 130px; }
+.cv-cat .nm a { color: var(--ink); }
+.cv-cat td.n2 { width: 56px; }
+.cv-cat td.n1 small { margin-left: 5px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+.cv-cat tbody tr { cursor: pointer; transition: background-color 0.15s ease-out; }
+.cv-cat tbody tr:hover { background: var(--hover); }
+.cv-cat .brands { color: var(--ink-3); line-height: 1.6; }
+.cv-cat .brands a { color: var(--ink-2); }
+.cv-cat .brands a:hover { color: var(--accent); }
+
+/* 权益形态：一条粗横条 + 逐行数字，每种形态下面跟一行最常见的几条权益 */
+.cv-leg, .cv-exp { margin: 0; padding: 0; list-style: none; }
+.cv-leg li { display: grid; grid-template-columns: 10px minmax(0, 1fr) 64px 44px; align-items: center; column-gap: 10px; row-gap: 3px; padding: 9px 0; border-top: 1px solid var(--rule); }
+.cv-leg li:first-child { margin-top: 10px; }
+.cv-leg .l { color: var(--ink); font-weight: 500; }
+.cv-leg .l .d { margin-left: 8px; color: var(--ink-3); font-size: 12.5px; font-weight: 400; }
+.cv-leg .v { text-align: right; }
+.cv-leg .p { text-align: right; color: var(--ink-3); font-size: 12.5px; }
+.cv-leg .t { grid-column: 2 / -1; display: flex; align-items: baseline; gap: 0 14px; min-width: 0; color: var(--ink-3); font-size: 12.5px; }
+.cv-leg .t .its { min-width: 0; overflow: hidden; flex-wrap: nowrap; }
+.cv-leg .t b { flex: none; font-weight: 400; }
+.cv-cmp-card .cv-meta .sm { display: none; }
+
+/* 30 天内到期：按结束日排，横条长短是相对最多那一天 */
+.cv-exp li { display: grid; grid-template-columns: 76px minmax(0, 1fr) 74px minmax(0, 1.25fr); align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--rule); }
+.cv-exp li:first-child { border-top: 0; }
+.cv-exp .d { font-weight: 600; white-space: nowrap; }
+.cv-exp .v { text-align: right; color: var(--ink-3); }
+.cv-exp .b { color: var(--ink-3); line-height: 1.6; }
+.cv-exp .b a { color: var(--ink-2); }
+.cv-exp .b a:hover { color: var(--accent); }
+.cv-none { margin: 0; padding: 12px 0 16px; color: var(--ink-3); font-size: 13.5px; }
+
+/* 分板块情况：四个板块并排，竖线隔开，不再套一层卡片 */
+.cv-segs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.cv-seg { min-width: 0; padding: 2px 18px; }
+.cv-seg:first-child { padding-left: 0; }
+.cv-seg:last-child { padding-right: 0; }
+.cv-seg + .cv-seg { border-left: 1px solid var(--rule-2); }
+.s-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin: 0 0 9px; }
+.s-h h4 { margin: 0; font-size: 15px; line-height: 1.3; font-weight: 600; }
+.s-m { color: var(--ink-3); font-size: 12.5px; white-space: nowrap; }
+.s-k { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 12px 0 0; }
+.s-k dt { color: var(--ink-3); font-size: 12.5px; }
+.s-k dd { margin: 3px 0 0; font-size: 20px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; }
+.s-k dd small { margin-left: 3px; color: var(--ink-3); font-size: 12.5px; font-weight: 400; letter-spacing: 0; }
+.s-c { display: flex; align-items: center; gap: 8px; margin: 9px 0 0; color: var(--ink-3); font-size: 12.5px; white-space: nowrap; }
+.s-c b { color: var(--ink); font-weight: 600; }
+.s-c .s-bar { flex: 1; min-width: 24px; }
+.s-l { display: flex; gap: 8px; margin: 7px 0 0; font-size: 12.5px; line-height: 1.6; }
+.s-l b { flex: none; color: var(--ink-3); font-weight: 400; }
+.s-l span { min-width: 0; color: var(--ink-2); }
+.s-l a { color: var(--ink-2); }
+.s-l a:hover { color: var(--accent); }
+
+/* 板块对比：数字背后一条数据条，长度 = 占本板块的比例 */
+.cv-scroll { overflow-x: auto; }
+.cv-cmp { min-width: 820px; }
+.cv-cmp td { padding-top: 8px; padding-bottom: 8px; }
+.cv-cmp th.num, .cv-cmp td.num { padding-left: 8px; padding-right: 8px; }
+.cv-cmp th:nth-child(2), .cv-cmp td:nth-child(2) { padding-right: 20px; }
+.cv-cmp .sm { display: none; }
+.cv-cmp td.db { position: relative; }
+.cv-cmp td.db i { position: absolute; top: 4px; bottom: 4px; left: 2px; min-width: 3px; border-radius: 3px; background: rgba(31, 79, 184, 0.13); }
+.cv-cmp td.db span { position: relative; }
+.cv-cmp td.db small { margin-left: 4px; color: var(--ink-3); font-size: 12px; }
+.cv-cmp td.is-zero span { color: var(--ink-3); font-weight: 400; }
+.cv-cmp td.zero { color: var(--ink-3); }
+.cv-cmp tr:first-child .nm { color: var(--ink-3); font-weight: 400; }       /* 第一行是整体，淡一点 */
+.cv-cmp tr:first-child + tr td { border-top-color: var(--rule-2); }
+
+/* ---------- 中等宽度（品牌栏还在、版心窄）：指标条排 3 + 2，下面两栏改成上下排 ---------- */
+@media (max-width: 1180px) {
+  .cv-kpi { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .kpi { grid-column: span 2; }
+  .kpi:nth-child(odd) { border-left: 0; }
+  .kpi:nth-child(4), .kpi:nth-child(5) { grid-column: span 3; border-top: 1px solid var(--rule-2); }
+  .cv-row { grid-template-columns: minmax(0, 1fr); }
+  .cv-col { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
+  .cv-segs { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
+  .cv-seg:nth-child(odd) { border-left: 0; padding-left: 0; }
+  .cv-seg:nth-child(even) { padding-right: 0; }
+  .cv-seg:nth-child(n+3) { padding-top: 16px; border-top: 1px solid var(--rule-2); }
+}
+
+/* ---------- 手机：指标条两列，六类一类一块，板块上下排，对比表用两字简称 ---------- */
+@media (max-width: 760px) {
+  .cover-in { padding: 0 0 20px; }
+  .cv-head { padding: 4px 2px 12px; }
+  .cv-head h2 { font-size: 20px; }
+  .cv-head .desc { font-size: 13px; }
+  .cv-head .btn { display: none; }                       /* 手机上“全部车型”就在顶上那条横条里 */
+  .cv-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .kpi, .kpi:nth-child(4), .kpi:nth-child(5) { grid-column: auto; padding: 13px 14px 12px; }
+  .kpi:nth-child(3), .kpi:nth-child(4) { border-top: 1px solid var(--rule-2); }
+  .kpi:nth-child(5) { grid-column: 1 / -1; border-top: 1px solid var(--rule-2); border-left: 0; }
+  .kpi-v { font-size: 24px; }
+  .cv-row { margin-top: 10px; }
+  .cv-row, .cv-col { gap: 10px; }
+  .cv-col { grid-template-columns: minmax(0, 1fr); }
+  .cv-row + .cv-card, .cover-in > .cv-card + .cv-card { margin-top: 10px; }
+  .cv-card { padding: 14px 14px 10px; border-radius: var(--radius-sm); }
+  .cv-t { font-size: 14px; }
+  .cv-meta { font-size: 12px; }
+  /* 六类：名称和数字一行，横条一行，品牌一行 */
+  .cv-cat thead { display: none; }
+  .cv-cat, .cv-cat tbody { display: block; }
+  .cv-cat tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px 12px; padding: 11px 0; border-top: 1px solid var(--rule); }
+  .cv-cat tr:first-child { border-top: 0; padding-top: 4px; }
+  .cv-cat td { display: block; padding: 0; border: 0; }
+  .cv-cat td.c-bar { grid-column: 1; grid-row: 2; width: auto; min-width: 0; }
+  .cv-cat td.n1 { grid-column: 2; grid-row: 1; }
+  .cv-cat td.n2 { grid-column: 2; grid-row: 2; color: var(--ink-3); font-weight: 400; }
+  .cv-cat td.n2::after { content: " 个品牌"; font-size: 12px; }
+  .cv-cat td.brands { grid-column: 1 / -1; grid-row: 3; }
+  .cv-exp li { grid-template-columns: 76px minmax(0, 1fr) 74px; gap: 6px 10px; }
+  .cv-exp .b { grid-column: 1 / -1; }
+  /* 分板块：四个板块上下排，各自一行一条线隔开 */
+  .cv-segs { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
+  .cv-seg, .cv-seg:nth-child(odd), .cv-seg:nth-child(even) { padding: 12px 0; border-left: 0; }
+  .cv-seg + .cv-seg, .cv-seg:nth-child(n+3) { border-top: 1px solid var(--rule-2); }
+  .s-k dd { font-size: 18px; }
+  .cv-leg .t .its { flex-wrap: wrap; }
+  .cv-leg .l .d { display: block; margin-left: 0; }            /* 形态名和说明分两行，别挤成一字一行 */
+  .kpi-s { white-space: normal; }                              /* 格子窄，说明允许折行 */
+}
+
+/* ---------- 平板竖屏到手机（960 以内）：板块对比只写比例、表头用两字简称，一屏放得下、不用左右滑 ---------- */
+@media (max-width: 960px) {
+  .cv-scroll { overflow-x: visible; }
+  .cv-cmp { min-width: 0; font-size: 13px; }
+  .cv-cmp .lg, .cv-cmp-card .cv-meta .lg { display: none; }
+  .cv-cmp .sm, .cv-cmp-card .cv-meta .sm { display: inline; }
+  .cv-cmp th:nth-child(2), .cv-cmp td:nth-child(2) { display: none; }
+  .cv-cmp th, .cv-cmp td { padding-left: 3px; padding-right: 3px; }
+  .cv-cmp th:first-child, .cv-cmp td:first-child { padding-left: 0; }
+  .cv-cmp th:last-child, .cv-cmp td:last-child { padding-right: 0; }
+  .cv-cmp th { font-size: 12px; }
+  .cv-cmp td.db b { display: none; }
+  .cv-cmp td.db small { margin-left: 0; font-size: 13px; }
+  .cv-cmp td.db i { left: 0; }
+}
