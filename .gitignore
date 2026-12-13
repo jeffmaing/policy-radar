@@ -4,25 +4,30 @@ data/hand/
 data/site-browser-pages.jsonl
 data/site-browser.jsonl
 data/site-probe.json
-tools/
-ref/
-ref-board.html
-.video_agent/
+/tools/
+/ref/
+/ref-board.html
+/.video_agent/
 
-# 旧版原型和过时的说明文档
-calendar.html
-app.js
-data.js
-styles.css
-page.css
-page.js
-framework.html
-README.md
-DESIGN.md
-PRODUCT.md
+# 旧版原型和过时的说明文档（只指站点根目录下的这几个；bi/ 里的同名文件不受影响）
+/calendar.html
+/app.js
+/data.js
+/styles.css
+/page.css
+/page.js
+/framework.html
+/README.md
+/DESIGN.md
+/PRODUCT.md
 
 .DS_Store
 .v2c/
 .impeccable/
 .mimosa/
 .zcode/
+
+# BI：完整数据库和被更正前的 Excel 只留在本机。网页只用 bi/data/site.json；
+# 数据库用 node bi/tools/build_db.js 随时能重新生成，不进仓库
+bi/data/db.json
+bi/baseline/*-原版.xlsx
