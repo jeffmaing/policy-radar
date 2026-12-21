@@ -858,7 +858,9 @@
     /* 指标条：三张卡，回答在谁那儿能查到、门店在给什么、什么时间截止 */
     var e0 = s.exp[0];
     html += '<div class="cv-kpi">' +
-      kpi("官方公示", s.officialBrands, " / " + nb + " 个品牌", segBar([[pct(s.officialBrands, nb), "sg-a"]]), "已核实 " + fmtNum(verified) + " 款车型的现行政策") +
+      (s.officialBrands === nb
+        ? kpi("品牌", nb, "个", segBar([[100, "sg-a"]]), "全部有官网现行政策 · 已核实 " + fmtNum(verified) + " 款")
+        : kpi("官方公示", s.officialBrands, " / " + nb + " 个品牌", segBar([[pct(s.officialBrands, nb), "sg-a"]]), "已核实 " + fmtNum(verified) + " 款车型的现行政策")) +
       kpi("门店挂牌", s.dlModels, "款", segBar([[pct(s.dlModels, n), "sg-a"]]), "现金让利占 " + pct(s.dlCash, s.dlN) + "%") +
       kpi("30 天内到期", s.expN, "条", "",
         e0 ? "最早 " + fmtD(e0.d) + "，一天 " + fmtNum(e0.n) + " 条 · " + Object.keys(e0.brands).length + " 个品牌" : "近 30 天没有写明结束日的政策") +
@@ -1577,12 +1579,22 @@
   }
   var LINEUP_FILE = "data/autohome-lineups.json";
   var COLLECT_FILE = "data/collected.json";
+  var HIDDEN_FILE = "data/hidden/brands.json";
+  /* 隐藏的品牌（data/hidden/brands.json）：官网还没有查到现行政策的先不上站点，以后补了源再回来 */
+  function applyHidden(H) {
+    if (!H || !H.brands || !H.brands.length) return;
+    var hide = {};
+    H.brands.forEach(function (x) { hide[x.id] = 1; });
+    D.brands = D.brands.filter(function (b) { return !hide[b.id]; });
+    D.models = D.models.filter(function (m) { return !hide[m.brand]; });
+  }
   function boot() {
-    var lineup = null, collected = null, left = 2;
+    var lineup = null, collected = null, hidden = null, left = 3;
     function done() {
       if (--left) return;
       if (lineup) buildExtra(lineup);
       applyCollected(collected);
+      applyHidden(hidden);
       orderAll(); init();
     }
     function grab(url, keep) {
@@ -1598,6 +1610,7 @@
     }
     grab(LINEUP_FILE, function (d) { lineup = d; });
     grab(COLLECT_FILE, function (d) { collected = d; });
+    grab(HIDDEN_FILE, function (d) { hidden = d; });
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
