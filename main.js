@@ -760,13 +760,13 @@
   function coverStats() {
     var t0 = dayNum(new Date()), seen = {}, exp = {}, dlSeen = {}, s = {
       officialBrands: 0, grades: {}, offN: 0, offModels: 0, dlN: 0, dlModels: 0, dlCash: 0, fN: {}, forms: {}, formModels: {},
-      brandOff: {}, brandForms: {}, brandTotal: {}, cat: {}, exp: [], expN: 0, segs: []
+      brandOff: {}, brandForms: {}, brandTotal: {}, cat: {}, exp: [], segs: []
     };
     TYPE_ORDER.forEach(function (t) { s.cat[t] = { strong: 0, weak: 0, brands: {} }; });
     FORMS.forEach(function (f) { s.forms[f[0]] = { titles: {} }; });
     var bySeg = {};
     SEG_ORDER.forEach(function (x) {
-      bySeg[x[0]] = { k: x[0], brands: 0, models: 0, offModels: 0, n: 0, dl: 0, forms: {}, brandOff: {}, titles: {}, pts: {} };
+      bySeg[x[0]] = { k: x[0], brands: 0, models: 0, offModels: 0, n: 0, dl: 0, forms: {}, brandOff: {}, titles: {}, pts: {}, dlM: {} };
       FORMS.forEach(function (f) { bySeg[x[0]].forms[f[0]] = 0; });
     });
     D.brands.forEach(function (b) {
@@ -791,7 +791,7 @@
         pg = polGrade(p);
         /* 这款车带这个形态（按款数算，品牌通用的也挂在这款车上，照算）；有门店挂牌的车另记一笔 */
         if (pg === "A" || pg === "AB") fm[f] = 1;
-        else if (pg === "B") dlSeen[m.id] = 1;
+        else if (pg === "B") { dlSeen[m.id] = 1; sg.dlM[m.id] = 1; }
         /* 各品牌自己的形态构成，主流形态用（品牌通用的不进来，不然一条就盖满全品牌） */
         if ((pg === "A" || pg === "AB") && !p.brandLevel) { bf = s.brandForms[m.brand] = s.brandForms[m.brand] || {}; bf[f] = (bf[f] || 0) + 1; }
         /* 常见权益按“有几款车型带这条”数：品牌通用的那条会挂在它家每一款车上，数进来就只剩它了，所以不算 */
@@ -802,6 +802,11 @@
         }
         e = endDate(p.when);
         d = e ? dayNum(new Date(e.y, e.m - 1, e.d)) : NaN;
+        var inWin = d >= t0 && d <= t0 + 30;                       /* 只算今天起 30 天内结束的 */
+        if (inWin) {                                               /* 到期看的是多少款车、多少品牌受影响：挂到哪款车都记一款 */
+          x = exp[d] = exp[d] || { d: new Date(e.y, e.m - 1, e.d), models: {}, brands: {} };
+          x.models[m.id] = 1;
+        }
         if (seen[k]) return;                                       /* 同一条政策挂在好几款车上的，条数只算一次 */
         seen[k] = 1;
         if (pg === "A" || pg === "AB") {
@@ -809,9 +814,7 @@
           sg.n++; sg.forms[f]++;
           if (f === "points") sg.pts[m.brand] = 1;
         } else { s.dlN++; sg.dl++; if (f === "cash") s.dlCash++; }
-        if (!(d >= t0 && d <= t0 + 30)) return;                    /* 只算今天起 30 天内结束的 */
-        x = exp[d] = exp[d] || { d: new Date(e.y, e.m - 1, e.d), n: 0, brands: {} };
-        x.n++; x.brands[m.brand] = 1; s.expN++;
+        if (inWin) x.brands[m.brand] = (x.brands[m.brand] || 0) + 1;
       });
       Object.keys(fm).forEach(function (f2) { s.formModels[f2] = (s.formModels[f2] || 0) + 1; });
     });
@@ -836,7 +839,7 @@
       (bar ? '<div class="kpi-bar">' + bar + "</div>" : "") + '<p class="kpi-s">' + sub + "</p></div>";
   }
   function coverHtml(loadFail) {
-    var s = coverStats(), n = D.models.length, nb = D.brands.length, thisYear = new Date().getFullYear(), verified = 0, html, mx;
+    var s = coverStats(), n = D.models.length, nb = D.brands.length, thisYear = new Date().getFullYear(), verified = 0, html;
     var cnt = function (o, k) { return o[k] || 0; };
     /* 形态横条：o 是各形态的条数 */
     var formBar = function (o, total, thick) { return segBar(FORMS.map(function (f) { return [pct(cnt(o, f[0]), total), FORM_SEG[f[0]]]; }), thick); };
@@ -856,14 +859,17 @@
     html = '<div class="cover"><div class="cover-in">';
     html += '<div class="cv-head"><div><h2>总览</h2><p class="desc">' + nb + " 个品牌 · " + n + " 款在售车型 · 数据截至 " + esc(D.asOf) + '</p></div><a class="btn btn-primary" href="#/models">查看全部车型</a></div>';
     /* 指标条：三张卡，回答在谁那儿能查到、门店在给什么、什么时间截止 */
-    var e0 = s.exp[0];
+    var e0 = s.exp[0], ebc = {};
+    s.exp.forEach(function (x) { Object.keys(x.brands).forEach(function (b) { ebc[b] = 1; }); });
+    var eTop = e0 ? Object.keys(e0.brands).sort(function (a, c) { return e0.brands[c] - e0.brands[a]; }).slice(0, 3)
+      .map(function (id) { return brand(id).name; }) : [];
     html += '<div class="cv-kpi">' +
       (s.officialBrands === nb
         ? kpi("品牌", nb, "个", segBar([[100, "sg-a"]]), "全部有官网现行政策 · 已核实 " + fmtNum(verified) + " 款")
         : kpi("官方公示", s.officialBrands, " / " + nb + " 个品牌", segBar([[pct(s.officialBrands, nb), "sg-a"]]), "已核实 " + fmtNum(verified) + " 款车型的现行政策")) +
-      kpi("门店挂牌", s.dlModels, "款", segBar([[pct(s.dlModels, n), "sg-a"]]), "现金让利占 " + pct(s.dlCash, s.dlN) + "%") +
-      kpi("30 天内到期", s.expN, "条", "",
-        e0 ? "最早 " + fmtD(e0.d) + "，一天 " + fmtNum(e0.n) + " 条 · " + Object.keys(e0.brands).length + " 个品牌" : "近 30 天没有写明结束日的政策") +
+      kpi("门店挂牌", s.dlModels, "款", segBar([[pct(s.dlModels, n), "sg-a"]]), "现金让利为主") +
+      kpi("30 天内到期", Object.keys(ebc).length, "个品牌", "",
+        e0 ? "最集中 " + fmtD(e0.d) + "：" + eTop.join("、") + " 等" : "近 30 天没有写明结束日的政策") +
       "</div>";
     /* 谁在给：官方公示最全的品牌，按公示权益的车型数排 */
     var offBrands = D.brands.filter(function (b) { return s.brandOff[b.id]; })
@@ -907,16 +913,16 @@
         '<td class="num n2">' + Object.keys(c.brands).length + "</td></tr>";
     });
     html += "</tbody></table></section>";
-    mx = Math.max.apply(null, s.exp.map(function (x) { return x.n; }));
-    html += '<section class="cv-card"><div class="cv-h"><h3>30 天内到期</h3><span class="cv-meta">按结束日</span></div>';
+    html += '<section class="cv-card"><div class="cv-h"><h3>30 天内到期</h3><span class="cv-meta">按结束日 · 涉及多少款车</span></div>';
     if (!s.exp.length) html += '<p class="cv-none">30 天内没有写明结束日的政策。</p>';
     else {
       html += '<ul class="cv-exp">';
       s.exp.forEach(function (x) {
+        var bl = D.brands.filter(function (b) { return x.brands[b.id]; })
+          .sort(function (a, c) { return x.brands[c.id] - x.brands[a.id]; });
         html += '<li><span class="d">' + fmtD(x.d) + "</span>" +
-          '<span class="c-bar">' + segBar([[Math.round(x.n * 100 / mx), "sg-a"]]) + "</span>" +
-          '<span class="v"><b>' + fmtNum(x.n) + "</b> 条</span>" +
-          '<span class="b its">' + brandLinks(D.brands.filter(function (b) { return x.brands[b.id]; }), 4, true) + "</span></li>";
+          '<span class="b its">' + brandLinks(bl, 4, true) + "</span>" +
+          '<span class="v"><b>' + Object.keys(x.models).length + "</b> 款车</span></li>";
       });
       html += "</ul>";
     }
@@ -925,10 +931,9 @@
     html += '<section class="cv-card"><div class="cv-h"><h3>分板块情况</h3><span class="cv-meta">官方公布的权益 · 按品牌归属划分</span></div><div class="cv-segs">';
     s.segs.forEach(function (sg) {
       var nm = SEG_NAME[sg.k], pts = Object.keys(sg.pts).map(function (id) { return '<span class="it"><a href="#/brand/' + id + '">' + esc(brand(id).name) + "</a></span>"; }).join("");
+      var dlM = Object.keys(sg.dlM).length;
       html += '<article class="cv-seg"><div class="s-h"><h4>' + nm + '</h4><span class="s-m">' + sg.brands + " 个品牌 · " + sg.models + ' 款车型</span></div>' + formBar(sg.forms, sg.n, true) +
-        '<dl class="s-k"><div><dt>官方权益</dt><dd>' + fmtNum(sg.n) + '<small>条</small></dd></div><div><dt>经销商挂牌</dt><dd>' + fmtNum(sg.dl) + '<small>条</small></dd></div></dl>' +
-        '<p class="s-c">有官方权益的车型 <b>' + sg.offModels + "</b> 款" +
-        (sg.offModels ? '<span class="s-bar">' + segBar([[pct(sg.offModels, sg.models), "sg-a"]]) + "</span>" + pct(sg.offModels, sg.models) + "%" : "") + "</p>" +
+        '<dl class="s-k"><div><dt>官方覆盖</dt><dd>' + sg.offModels + '<small>款 · ' + pct(sg.offModels, sg.models) + '%</small></dd></div><div><dt>门店挂牌</dt><dd>' + (dlM ? dlM + "<small>款</small>" : "—") + "</dd></div></dl>" +
         line("主要形态", topForms(sg.forms, sg.n, 2)) +
         line("权益最多", brandTop(sg.brandOff, 3)) +
         line("用积分的", pts) +

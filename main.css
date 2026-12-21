@@ -670,7 +670,7 @@ button, .linkbtn, .tabs button, .seg button, .side a, input, select, textarea, .
 
 /* 30 天内到期：按结束日排，横条长短是相对最多那一天 */
 .cv-exp { margin: 0; padding: 0; list-style: none; }
-.cv-exp li { display: grid; grid-template-columns: 76px minmax(0, 1fr) 74px minmax(0, 1.25fr); align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--rule); }
+.cv-exp li { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--rule); }
 .cv-exp li:first-child { border-top: 0; }
 .cv-exp .d { font-weight: 600; white-space: nowrap; }
 .cv-exp .v { text-align: right; color: var(--ink-3); }
@@ -692,9 +692,6 @@ button, .linkbtn, .tabs button, .seg button, .side a, input, select, textarea, .
 .s-k dt { color: var(--ink-3); font-size: 12.5px; }
 .s-k dd { margin: 3px 0 0; font-size: 20px; line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; }
 .s-k dd small { margin-left: 3px; color: var(--ink-3); font-size: 12.5px; font-weight: 400; letter-spacing: 0; }
-.s-c { display: flex; align-items: center; gap: 8px; margin: 9px 0 0; color: var(--ink-3); font-size: 12.5px; white-space: nowrap; }
-.s-c b { color: var(--ink); font-weight: 600; }
-.s-c .s-bar { flex: 1; min-width: 24px; }
 .s-l { display: flex; gap: 8px; margin: 7px 0 0; font-size: 12.5px; line-height: 1.6; }
 .s-l b { flex: none; color: var(--ink-3); font-weight: 400; }
 .s-l span { min-width: 0; color: var(--ink-2); }
@@ -741,8 +738,9 @@ button, .linkbtn, .tabs button, .seg button, .side a, input, select, textarea, .
   .cv-brand td.f { grid-column: 1 / -1; grid-row: 3; color: var(--ink-3); font-weight: 400; }
   .cv-brand td.f .its { flex-wrap: wrap; }
   .cv-cat td.nm .d { display: block; margin-left: 0; }         /* 形态名和说明分两行，别挤成一字一行 */
-  .cv-exp li { grid-template-columns: 76px minmax(0, 1fr) 74px; gap: 6px 10px; }
-  .cv-exp .b { grid-column: 1 / -1; }
+  .cv-exp li { grid-template-columns: 76px minmax(0, 1fr) auto; gap: 6px 10px; }
+  .cv-exp .b { grid-column: 1 / -1; grid-row: 2; }
+  .cv-exp .v { grid-column: 3; grid-row: 1; }
   .cv-more { margin-top: 8px; }
   /* 分板块：四个板块上下排，各自一行一条线隔开 */
   .cv-segs { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
