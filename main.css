@@ -275,6 +275,17 @@ input[type="checkbox"] { width: 15px; height: 15px; margin: 0; flex: none; accen
 .d-card .pol .mk { font-size: 12px; }
 .d-card .pol .v { margin: 2px 0 0; font-size: 14.5px; line-height: 1.42; }
 .d-card .pol .v .mk { margin-left: 8px; }
+
+/* 类别汇总页：这一类权益整体都有哪些，一个品牌一块，逐块上下排 */
+.catv-list { margin-top: 14px; }
+.catv-list .d-card + .d-card { margin-top: 12px; }
+.catv-list .d-h h3 { font-size: 15px; }
+.catv-list .d-h h3 a { color: var(--ink); }
+.catv-list .d-h h3 a:hover { color: var(--accent); }
+.catv-list .pol .l1 { margin: 0; }
+.catv-list .pol .l1 .t { font-weight: 600; }
+.catv-list .pol .l1 .mk { margin-left: 8px; color: var(--ink-3); font-weight: 400; }
+.catv-list .pol .v .mk { color: var(--ink-3); font-weight: 400; }
 .d-card .pol .who { margin: 3px 0 0; font-size: 14.5px; gap: 10px; }
 .d-card .pol .who .w-k { width: 3.6em; font-size: 12.5px; }
 .d-card .pol .brief { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; }

@@ -666,6 +666,7 @@
   function renderMain(keepScroll) {
     var el = $("#stage"), r = state.route, sc = $(".panel-scroll"), top = keepScroll && sc ? sc.scrollTop : 0;
     if (r.view === "cover") { el.innerHTML = coverHtml(loadFailed && !isClient()); return; }
+    if (r.view === "cat") { el.innerHTML = '<div class="panel"><div class="panel-scroll">' + catHtml(r.id) + "</div></div>"; return; }
     if (r.view === "detail") { el.innerHTML = '<div class="panel"><div class="panel-scroll">' + viewModel(r.id) + "</div></div>"; return; }
     var ms = listModels(), body = ms.length ? tableHtml(ms) : emptyHtml();
     if (loadFailed && !isClient()) body += '<div class="load-fail">其余品牌的车系清单没有读到：直接双击打开网页时读不到本地文件，请用预览地址打开。</div>';
@@ -907,7 +908,7 @@
       '<table class="cv-t cv-cat"><thead><tr><th>类别</th><th class="c-bar">占全部车型</th><th class="num n1">车型</th><th class="num n2">品牌</th></tr></thead><tbody>';
     TYPE_ORDER.forEach(function (t) {
       var c = s.cat[t];
-      html += '<tr data-cover-cat="' + t + '" title="按' + esc(D.types[t]) + '看总表"><td class="nm"><a href="#/models" data-cover-cat="' + t + '">' + esc(D.types[t]) + "</a></td>" +
+      html += '<tr data-cover-cat="' + t + '" title="看' + esc(D.types[t]) + '整体都有哪些"><td class="nm"><a href="#/cat/' + t + '" data-cover-cat="' + t + '">' + esc(D.types[t]) + "</a></td>" +
         '<td class="c-bar">' + segBar([[pct(c.strong, n), "sg-a"], [pct(c.weak, n), "sg-todo"]]) + "</td>" +
         '<td class="num n1"><b>' + c.strong + "</b><small>" + pct(c.strong, n) + "%</small></td>" +
         '<td class="num n2">' + Object.keys(c.brands).length + "</td></tr>";
@@ -1088,6 +1089,61 @@
     /* 六类卡片后面只留一行汇总的出处 */
     return html + '<div class="d-grid">' + cards.map(function (c) { return c.html; }).join("") + "</div>" +
       sourceLine(pols.filter(function (p) { return p.status !== "ended"; }), m) + "</div>";
+  }
+
+  /* ---------- 类别汇总页：这一类权益整体都有哪些（封面六类点进来） ----------
+   * 按品牌集合这一类的全部现行条目：同一品牌里几款车共用的同一条只出现一次，行尾标几款车有；
+   * 品牌按“多少款车有这一类”排，条目按同样规则排。每条行尾是 款数 · 有效期 · 来源级别。 */
+  function catItemHtml(p, cnt) {
+    var pg = polGrade(p), marks = [];
+    if (pg === "B") marks.push("门店");
+    if (p.brandLevel) marks.push("品牌通用");
+    if (p.when && p.when !== "现行") marks.push(esc(p.when));
+    if (cnt > 1) marks.push(cnt + " 款车");
+    var one = p.value && p.title && (p.value === p.title || p.value.indexOf(p.title) === 0 || p.title.indexOf(p.value) === 0);
+    var html = '<div class="pol">';
+    if (one) html += '<p class="v">' + esc(one) + '<span class="mk">' + marks.join('<span aria-hidden="true"> · </span>') + "</span></p>";
+    else html += '<p class="l1"><span class="t">' + esc(p.title) + '</span><span class="mk">' + marks.join('<span aria-hidden="true"> · </span>') + "</span></p>" +
+      (p.value && p.value !== "待确认" ? '<p class="v">' + esc(p.value) + "</p>" : "");
+    return html + "</div>";
+  }
+  function catHtml(t) {
+    var brands = {};
+    D.models.forEach(function (m) {
+      policiesOf(m).forEach(function (p) {
+        if (p.type !== t || p.status !== "active") return;
+        var b = brands[m.brand] = brands[m.brand] || { models: {}, offModels: {}, items: {} };
+        b.models[m.id] = 1;
+        var off = polGrade(p) === "A" || polGrade(p) === "AB";
+        if (off) b.offModels[m.id] = 1;
+        var it = b.items[polKey(p)] = b.items[polKey(p)] || { p: p, models: {}, off: off };
+        it.models[m.id] = 1;
+        if (off) it.off = true;
+      });
+    });
+    var rows = Object.keys(brands).map(function (bid) {
+      var b = brands[bid];
+      return { b: brand(bid), mc: Object.keys(b.models).length, offMc: Object.keys(b.offModels).length,
+        items: Object.keys(b.items).map(function (k) { return { p: b.items[k].p, c: Object.keys(b.items[k].models).length, off: b.items[k].off }; }) };
+    }).filter(function (r) { return r.b; })
+      .sort(function (a, c) { return c.offMc - a.offMc || c.mc - a.mc || (a.b.name < c.b.name ? -1 : 1); });
+    var totM = {}, totI = 0;
+    rows.forEach(function (r) {
+      r.items.sort(function (x, y) { return (y.off ? 1 : 0) - (x.off ? 1 : 0) || y.c - x.c || (x.p.title < y.p.title ? -1 : 1); });
+      totI += r.items.length;
+      Object.keys(brands[r.b.id].models).forEach(function (k) { totM[k] = 1; });
+    });
+    var html = '<div class="det"><p class="crumb"><span><a href="#/">总览</a><span class="sep" aria-hidden="true">›</span><a href="#/models">全部车型</a><span class="sep" aria-hidden="true">›</span>' + esc(D.types[t]) + "</span></p>";
+    html += "<h2>" + esc(D.types[t]) + (D.typeNotes && D.typeNotes[t] ? '<span class="imp">' + esc(D.typeNotes[t]) + "</span>" : "") + "</h2>";
+    html += '<p class="meta"><span>' + rows.length + " 个品牌有这类权益</span><span>涉及 " + Object.keys(totM).length + " 款车</span><span>共 " + totI + " 项</span><span>数据截至 " + esc(D.asOf) + "</span></p>";
+    html += '<div class="catv-list">';
+    rows.forEach(function (r) {
+      html += '<section class="d-card"><div class="d-h"><h3><a href="#/brand/' + r.b.id + '">' + esc(r.b.name) + "</a></h3>" +
+        '<span class="d-when">' + r.mc + " 款车 · " + r.items.length + " 项</span></div><div class=\"d-b\">" +
+        r.items.map(function (it) { return catItemHtml(it.p, it.c); }).join("") + "</div></section>";
+    });
+    if (!rows.length) html = '<div class="det"><p class="crumb"><span><a href="#/">总览</a></span></p><h2>' + esc(D.types[t]) + '</h2><p class="meta">现行的官方政策里没有查到这一类。</p>';
+    return html + "</div></div>";
   }
 
   /* ---------- 分享表 ---------- */
@@ -1332,6 +1388,7 @@
   function parseHash() {
     var p = (location.hash || "").replace(/^#\/?/, "").split("/");
     if (p[0] === "models") return { view: "table", brand: "all", camp: "all", id: null };   /* 总表；不带路径（#/）是封面 */
+    if (p[0] === "cat" && D.types[p[1]]) return { view: "cat", brand: "all", camp: "all", id: p[1] };   /* 类别汇总页 */
     if (p[0] === "brand" && brand(p[1])) return { view: "table", brand: p[1], camp: "all", id: null };
     if (p[0] === "model" && model(p[1])) return { view: "detail", brand: "all", camp: "all", id: p[1] };
     if (p[0] === "camp" && camp(p[1])) return { view: "table", brand: "all", camp: p[1], id: null };
@@ -1397,11 +1454,8 @@
         state.sortCol = state.sortCol === catt ? null : catt;
         renderMain(true);
       }
-      else if (t.hasAttribute("data-cover-cat")) {           /* 封面点某一类：进总表，并按这个类别排（行里的品牌链接照常走自己的页） */
-        if (e.target.closest("a") && !e.target.closest("a").hasAttribute("data-cover-cat")) return;
-        e.preventDefault();
-        state.sortCol = t.getAttribute("data-cover-cat");
-        location.hash = "#/models";
+      else if (t.hasAttribute("data-cover-cat")) {           /* 封面点某一类：进这一类的汇总页（整体都有哪些） */
+        location.hash = "#/cat/" + t.getAttribute("data-cover-cat");
       }
       else if (t.hasAttribute("data-fmt")) { state.fmt = t.getAttribute("data-fmt"); renderSheet(); }
       else if (t.hasAttribute("data-clear-sel")) { applySelection([]); renderMain(); toast("已清除全部勾选。"); }
