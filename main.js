@@ -1145,7 +1145,7 @@
     var html = '<div class="det"><p class="crumb"><span><a href="#/">总览</a><span class="sep" aria-hidden="true">›</span><a href="#/models">全部车型</a><span class="sep" aria-hidden="true">›</span>' + esc(D.types[t]) + "</span></p>";
     html += "<h2>" + esc(D.types[t]) + (D.typeNotes && D.typeNotes[t] ? '<span class="imp">' + esc(D.typeNotes[t]) + "</span>" : "") + "</h2>";
     html += '<p class="meta"><span>' + rows.length + " 个品牌有这类权益</span><span>涉及 " + Object.keys(totM).length + " 款车</span><span>共 " + totI + " 项</span><span>数据截至 " + esc(D.asOf) + "</span></p>";
-    html += '<div class="catv"><table class="cat-t"><thead><tr><th>权益</th><th>有效期</th><th class="num">款车</th><th class="num">来源</th></tr></thead><tbody>';
+    html += '<div class="catv"><table class="cat-t"><colgroup><col><col style="width:190px"><col style="width:72px"><col style="width:80px"></colgroup><thead><tr><th>权益</th><th>有效期</th><th class="num">款车</th><th class="num">来源</th></tr></thead><tbody>';
     rows.forEach(function (r) {
       html += '<tr class="cat-b"><th colspan="4" scope="rowgroup"><a href="#/brand/' + r.b.id + '">' + esc(r.b.name) + "</a><span>" + r.mc + " 款车 · " + r.items.length + " 项</span></th></tr>";
       r.items.forEach(function (it) {
