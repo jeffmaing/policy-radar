@@ -693,7 +693,6 @@
   /* 权益形态：这一条给的是什么。第三项是图例里的一句说明 */
   var FORMS = [["cash", "现金折扣", "尾款减免、限时价", "现金"], ["tradein", "置换补贴", "旧车换购", "置换"], ["finance", "金融让利", "0 息、低息、贴息", "金融"],
     ["equip", "配置赠送", "选装、车色、精品", "配置"], ["service", "用车服务", "质保、流量、充电、保养", "服务"], ["points", "积分", "", "积分"], ["other", "其他", "", "其他"]];
-  var FORM_MAIN = FORMS.filter(function (f) { return f[0] !== "other"; });      /* 对比表只列六种主要形态 */
   var FORM_SEG = { cash: "fs-cash", tradein: "fs-tin", finance: "fs-fin", equip: "fs-eqp", service: "fs-svc", points: "fs-pts", other: "fs-oth" };
   var RE_FIN = /0\s*息|免息|低息|贴息|利率|年化|费率|首付|月供|月付|贷款|金融|融资租赁|利息|先享融|轻松贷|分期|期数/;
   var RE_PRICE = /专享价|一口价|权益价|入手价|售价|上市价|指导价|标价|抢定价|尊享价|先享价|限时价|定价/;
@@ -759,8 +758,9 @@
   /* 同一条政策会挂在同一品牌的好几款车上（品牌通用的、政策包里的）：数条数时按 出处 + 类别 + 标题 + 内容 + 有效期 只算一次 */
   function polKey(p) { return p.manual ? "m|" + p.id : [p.quoteSrc || p.src, p.type, p.title, p.value, p.when].join("|"); }
   function coverStats() {
-    var t0 = dayNum(new Date()), seen = {}, exp = {}, s = {
-      officialBrands: 0, grades: {}, offN: 0, dlN: 0, dlCash: 0, fN: {}, forms: {}, cat: {}, exp: [], expN: 0, segs: []
+    var t0 = dayNum(new Date()), seen = {}, exp = {}, dlSeen = {}, s = {
+      officialBrands: 0, grades: {}, offN: 0, offModels: 0, dlN: 0, dlModels: 0, dlCash: 0, fN: {}, forms: {}, formModels: {},
+      brandOff: {}, brandForms: {}, brandTotal: {}, cat: {}, exp: [], expN: 0, segs: []
     };
     TYPE_ORDER.forEach(function (t) { s.cat[t] = { strong: 0, weak: 0, brands: {} }; });
     FORMS.forEach(function (f) { s.forms[f[0]] = { titles: {} }; });
@@ -774,20 +774,26 @@
       bySeg[segOf(b)].brands++;
     });
     D.models.forEach(function (m) {
-      var g = gradeOf(m), sg = bySeg[segOf(brand(m.brand))], hitF = {}, hitT = {}, isA = g === "A" || g === "AB";
+      var g = gradeOf(m), sg = bySeg[segOf(brand(m.brand))], hitF = {}, hitT = {}, fm = {}, isA = g === "A" || g === "AB";
       s.grades[g] = (s.grades[g] || 0) + 1;
       sg.models++;
-      if (isA) { sg.offModels++; sg.brandOff[m.brand] = (sg.brandOff[m.brand] || 0) + 1; }
+      s.brandTotal[m.brand] = (s.brandTotal[m.brand] || 0) + 1;
+      if (isA) { sg.offModels++; s.offModels++; sg.brandOff[m.brand] = (sg.brandOff[m.brand] || 0) + 1; s.brandOff[m.brand] = (s.brandOff[m.brand] || 0) + 1; }
       TYPE_ORDER.forEach(function (t) {
         var v = catHas(m, t);
         if (v === 2) { s.cat[t].strong++; s.cat[t].brands[m.brand] = 1; }
         else if (v === 1) s.cat[t].weak++;
       });
       policiesOf(m).forEach(function (p) {
-        var k = polKey(p), f, pg, e, d, x, tk;
+        var k = polKey(p), f, pg, e, d, x, tk, bf;
         if (p.status !== "active") return;
         f = perkForm(p);
         pg = polGrade(p);
+        /* 这款车带这个形态（按款数算，品牌通用的也挂在这款车上，照算）；有门店挂牌的车另记一笔 */
+        if (pg === "A" || pg === "AB") fm[f] = 1;
+        else if (pg === "B") dlSeen[m.id] = 1;
+        /* 各品牌自己的形态构成，主流形态用（品牌通用的不进来，不然一条就盖满全品牌） */
+        if ((pg === "A" || pg === "AB") && !p.brandLevel) { bf = s.brandForms[m.brand] = s.brandForms[m.brand] || {}; bf[f] = (bf[f] || 0) + 1; }
         /* 常见权益按“有几款车型带这条”数：品牌通用的那条会挂在它家每一款车上，数进来就只剩它了，所以不算 */
         if ((pg === "A" || pg === "AB") && !p.brandLevel) {
           tk = f + "|" + p.title;
@@ -807,7 +813,9 @@
         x = exp[d] = exp[d] || { d: new Date(e.y, e.m - 1, e.d), n: 0, brands: {} };
         x.n++; x.brands[m.brand] = 1; s.expN++;
       });
+      Object.keys(fm).forEach(function (f2) { s.formModels[f2] = (s.formModels[f2] || 0) + 1; });
     });
+    s.dlModels = Object.keys(dlSeen).length;
     s.exp = Object.keys(exp).map(function (k) { return exp[k]; }).sort(function (a, c) { return a.d - c.d; });
     s.segs = SEG_ORDER.map(function (x) { return bySeg[x[0]]; });
     return s;
@@ -828,7 +836,7 @@
       (bar ? '<div class="kpi-bar">' + bar + "</div>" : "") + '<p class="kpi-s">' + sub + "</p></div>";
   }
   function coverHtml(loadFail) {
-    var s = coverStats(), n = D.models.length, nb = D.brands.length, thisYear = new Date().getFullYear(), verified = 0, live = s.offN + s.dlN, html, mx;
+    var s = coverStats(), n = D.models.length, nb = D.brands.length, thisYear = new Date().getFullYear(), verified = 0, html, mx;
     var cnt = function (o, k) { return o[k] || 0; };
     /* 形态横条：o 是各形态的条数 */
     var formBar = function (o, total, thick) { return segBar(FORMS.map(function (f) { return [pct(cnt(o, f[0]), total), FORM_SEG[f[0]]]; }), thick); };
@@ -842,38 +850,52 @@
       return Object.keys(o).sort(function (a, c) { return o[c] - o[a]; }).slice(0, k)
         .map(function (id) { return '<span class="it"><a href="#/brand/' + id + '">' + esc(brand(id).name) + "</a> " + o[id] + " 款</span>"; }).join("");
     };
-    /* {权益名: 车型数} 取前几名，写成 质保礼 31 款 */
-    var titleTop = function (o, k) {
-      return Object.keys(o).sort(function (a, c) { return o[c] - o[a] || (a < c ? -1 : 1); }).slice(0, k)
-        .map(function (t) { return '<span class="it">' + esc(t.length > 14 ? t.slice(0, 14) + "…" : t) + " " + o[t] + " 款</span>"; }).join("");
-    };
     var line = function (k, v) { return v ? '<p class="s-l"><b>' + k + '</b><span class="its">' + v + "</span></p>" : ""; };
+    var fmtD = function (d) { return (d.getFullYear() !== thisYear ? d.getFullYear() + "-" : "") + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate()); };
     GRADE_ORDER.forEach(function (g) { if (/^(A|AB|B|media)$/.test(g)) verified += s.grades[g] || 0; });
     html = '<div class="cover"><div class="cover-in">';
     html += '<div class="cv-head"><div><h2>总览</h2><p class="desc">' + nb + " 个品牌 · " + n + " 款在售车型 · 数据截至 " + esc(D.asOf) + '</p></div><a class="btn btn-primary" href="#/models">查看全部车型</a></div>';
-    /* 指标条 */
+    /* 指标条：三张卡，回答在谁那儿能查到、门店在给什么、什么时间截止 */
+    var e0 = s.exp[0];
     html += '<div class="cv-kpi">' +
-      kpi("品牌", nb, "", segBar([[pct(s.officialBrands, nb), "sg-a"]]), "官网有政策 " + s.officialBrands + " 个") +
-      kpi("车型", n, "款", segBar([[pct(verified, n), "sg-a"]]), "已核实 " + fmtNum(verified) + " 款") +
-      kpi("官方权益", s.offN, "条", formBar(s.fN, s.offN), topForms(s.fN, s.offN, 2)) +
-      kpi("经销商挂牌", s.dlN, "条", segBar([[pct(s.dlCash, s.dlN), "sg-a"]]), "现金让利占 " + pct(s.dlCash, s.dlN) + "%") +
-      kpi("30 天内到期", s.expN, "条", segBar([[pct(s.expN, live), "sg-a"]]),
-        (s.exp.length ? "最早 " + (s.exp[0].d.getFullYear() !== thisYear ? s.exp[0].d.getFullYear() + "-" : "") + pad2(s.exp[0].d.getMonth() + 1) + "-" + pad2(s.exp[0].d.getDate()) + " · " : "") +
-        "占现行 " + pct(s.expN, live) + "%") +
+      kpi("官方公示", s.officialBrands, " / " + nb + " 个品牌", segBar([[pct(s.officialBrands, nb), "sg-a"]]), "已核实 " + fmtNum(verified) + " 款车型的现行政策") +
+      kpi("门店挂牌", s.dlModels, "款", segBar([[pct(s.dlModels, n), "sg-a"]]), "现金让利占 " + pct(s.dlCash, s.dlN) + "%") +
+      kpi("30 天内到期", s.expN, "条", "",
+        e0 ? "最早 " + fmtD(e0.d) + "，一天 " + fmtNum(e0.n) + " 条 · " + Object.keys(e0.brands).length + " 个品牌" : "近 30 天没有写明结束日的政策") +
       "</div>";
-    /* 整体 · 权益形态：官方公布的权益里，现金折扣、置换补贴、金融让利、配置赠送、用车服务、积分各占多少 */
-    html += '<div class="cv-row"><section class="cv-card"><div class="cv-h"><h3>整体 · 权益形态</h3><span class="cv-meta">官方公布的 ' + fmtNum(s.offN) + " 条</span></div>" +
-      formBar(s.fN, s.offN, true) + '<ul class="cv-leg">';
-    FORMS.forEach(function (f) {
-      var c = cnt(s.fN, f[0]), tt = titleTop(s.forms[f[0]].titles, 3);
-      if (!c) return;
-      html += '<li><i class="sw ' + FORM_SEG[f[0]] + '"></i><span class="l">' + f[1] + (f[2] ? '<span class="d">' + f[2] + "</span>" : "") + "</span>" +
-        '<span class="v">' + fmtNum(c) + '</span><span class="p">' + pct(c, s.offN) + "%</span>" +
-        (tt ? '<span class="t"><b>常见：</b><span class="its">' + tt + "</span></span>" : "") + "</li>";
+    /* 谁在给：官方公示最全的品牌，按公示权益的车型数排 */
+    var offBrands = D.brands.filter(function (b) { return s.brandOff[b.id]; })
+      .sort(function (a, c) { return s.brandOff[c.id] - s.brandOff[a.id] || (a.name < c.name ? -1 : 1); });
+    var noOff = D.brands.filter(function (b) { return !s.brandOff[b.id]; });
+    var rest = offBrands.slice(8), restMin = 0, restMax = 0;
+    rest.forEach(function (b) { var c2 = s.brandOff[b.id]; if (!restMin || c2 < restMin) restMin = c2; if (c2 > restMax) restMax = c2; });
+    html += '<div class="cv-row"><section class="cv-card"><div class="cv-h"><h3>谁在给 · 官方公示最全的品牌</h3><span class="cv-meta">' + offBrands.length + " 个品牌官网有现行政策 · 按公示的车型数排</span></div>" +
+      '<table class="cv-t cv-brand"><thead><tr><th>品牌</th><th class="c-bar">公示覆盖</th><th class="num n1">车型</th><th class="f">主要形态</th></tr></thead><tbody>';
+    offBrands.slice(0, 8).forEach(function (b) {
+      var off = s.brandOff[b.id], tot = s.brandTotal[b.id] || off, bf = s.brandForms[b.id] || {}, bn = Object.keys(bf).reduce(function (acc, f2) { return acc + bf[f2]; }, 0);
+      html += '<tr><td class="nm"><a href="#/brand/' + b.id + '">' + esc(b.name) + "</a></td>" +
+        '<td class="c-bar">' + segBar([[pct(off, tot), "sg-a"]]) + "</td>" +
+        '<td class="num n1"><b>' + off + "</b><small>" + pct(off, tot) + "%</small></td>" +
+        '<td class="f"><span class="its">' + (bn ? topForms(bf, bn, 2) : "—") + "</span></td></tr>";
     });
-    html += "</ul></section>";
-    /* 整体 · 六类场景：每一类一行，点进去就是按这一类排好的总表 */
-    html += '<div class="cv-col"><section class="cv-card"><div class="cv-h"><h3>整体 · 六类场景</h3><span class="cv-meta"><i class="sw sg-a"></i>已核实<i class="sw sg-todo"></i>待确认</span></div>' +
+    html += "</tbody></table>";
+    if (rest.length) html += '<p class="cv-foot">其余公示品牌 ' + rest.length + " 个，各 " + restMin + (restMax > restMin ? "–" + restMax : "") + " 款</p>";
+    if (noOff.length) html += '<details class="cv-more"><summary>' + noOff.length + " 个品牌官网没有查到现行政策，只有门店挂牌</summary><div class=\"its\">" +
+      noOff.map(function (b) { return '<span class="it"><a href="#/brand/' + b.id + '">' + esc(b.name) + "</a></span>"; }).join("") + "</div></details>";
+    html += "</section>";
+    /* 给了什么：官方权益按性质分形态，看多少款车型拿到 */
+    html += '<section class="cv-card"><div class="cv-h"><h3>给了什么 · 权益形态</h3><span class="cv-meta">占有官方公示的 ' + fmtNum(s.offModels) + " 款车</span></div>" +
+      '<table class="cv-t cv-cat"><thead><tr><th>形态</th><th class="c-bar">占有官方公示的车型</th><th class="num n1">车型</th></tr></thead><tbody>';
+    FORMS.forEach(function (f) {
+      var c = cnt(s.formModels, f[0]);
+      if (!c) return;
+      html += '<tr><td class="nm">' + f[1] + (f[2] ? '<span class="d">' + f[2] + "</span>" : "") + "</td>" +
+        '<td class="c-bar">' + segBar([[pct(c, s.offModels), "sg-a"]]) + "</td>" +
+        '<td class="num n1"><b>' + c + "</b><small>" + pct(c, s.offModels) + "%</small></td></tr>";
+    });
+    html += "</tbody></table></section></div>";
+    /* 六类权益公开情况 + 30 天内到期 */
+    html += '<div class="cv-row"><section class="cv-card"><div class="cv-h"><h3>六类权益公开情况</h3><span class="cv-meta">占全部在售车型 · <i class="sw sg-a"></i>已核实<i class="sw sg-todo"></i>待确认</span></div>' +
       '<table class="cv-t cv-cat"><thead><tr><th>类别</th><th class="c-bar">占全部车型</th><th class="num n1">车型</th><th class="num n2">品牌</th></tr></thead><tbody>';
     TYPE_ORDER.forEach(function (t) {
       var c = s.cat[t];
@@ -883,21 +905,20 @@
         '<td class="num n2">' + Object.keys(c.brands).length + "</td></tr>";
     });
     html += "</tbody></table></section>";
-    /* 30 天内到期：按结束日排 */
     mx = Math.max.apply(null, s.exp.map(function (x) { return x.n; }));
     html += '<section class="cv-card"><div class="cv-h"><h3>30 天内到期</h3><span class="cv-meta">按结束日</span></div>';
     if (!s.exp.length) html += '<p class="cv-none">30 天内没有写明结束日的政策。</p>';
     else {
       html += '<ul class="cv-exp">';
       s.exp.forEach(function (x) {
-        html += '<li><span class="d">' + (x.d.getFullYear() !== thisYear ? x.d.getFullYear() + "-" : "") + pad2(x.d.getMonth() + 1) + "-" + pad2(x.d.getDate()) + "</span>" +
+        html += '<li><span class="d">' + fmtD(x.d) + "</span>" +
           '<span class="c-bar">' + segBar([[Math.round(x.n * 100 / mx), "sg-a"]]) + "</span>" +
           '<span class="v"><b>' + fmtNum(x.n) + "</b> 条</span>" +
           '<span class="b its">' + brandLinks(D.brands.filter(function (b) { return x.brands[b.id]; }), 4, true) + "</span></li>";
       });
       html += "</ul>";
     }
-    html += "</section></div></div>";
+    html += "</section></div>";
     /* 分板块情况：新能源、合资、豪华、自主各一块，看公开程度、形态构成、集中在哪几家 */
     html += '<section class="cv-card"><div class="cv-h"><h3>分板块情况</h3><span class="cv-meta">官方公布的权益 · 按品牌归属划分</span></div><div class="cv-segs">';
     s.segs.forEach(function (sg) {
@@ -908,24 +929,10 @@
         (sg.offModels ? '<span class="s-bar">' + segBar([[pct(sg.offModels, sg.models), "sg-a"]]) + "</span>" + pct(sg.offModels, sg.models) + "%" : "") + "</p>" +
         line("主要形态", topForms(sg.forms, sg.n, 2)) +
         line("权益最多", brandTop(sg.brandOff, 3)) +
-        line("常见权益", titleTop(sg.titles, 3)) +
         line("用积分的", pts) +
         "</article>";
     });
     html += "</div></section>";
-    /* 板块对比：一行一个板块（第一行是整体），六种形态各一列，写条数和占本板块的比例 */
-    html += '<section class="cv-card cv-cmp-card"><div class="cv-h"><h3>板块对比</h3><span class="cv-meta">官方公布的权益 · <span class="lg">条数（占本板块的比例）</span><span class="sm">占本板块的比例</span></span></div>' +
-      '<div class="cv-scroll"><table class="cv-t cv-cmp"><thead><tr><th>板块</th><th class="num">官方权益</th>' +
-      FORM_MAIN.map(function (f) { return '<th class="num"><span class="lg">' + f[1] + '</span><span class="sm">' + f[3] + "</span></th>"; }).join("") + "</tr></thead><tbody>";
-    [{ nm: "整体", n: s.offN, f: s.fN }].concat(s.segs.map(function (sg) { return { nm: SEG_NAME[sg.k], n: sg.n, f: sg.forms, seg: 1 }; })).forEach(function (r) {
-      html += '<tr' + (r.seg ? ' class="is-seg"' : "") + '><td class="nm">' + r.nm + "</td>" + (r.n ? '<td class="num"><b>' + fmtNum(r.n) + "</b></td>" : '<td class="num zero">—</td>');
-      FORM_MAIN.forEach(function (f) {
-        var c = cnt(r.f, f[0]);
-        html += c ? '<td class="num db"><i style="width:' + pct(c, r.n) + '%"></i><span><b>' + c + "</b><small>" + pct(c, r.n) + "%</small></span></td>" : '<td class="num db is-zero"><span>—</span></td>';
-      });
-      html += "</tr>";
-    });
-    html += "</tbody></table></div></section>";
     if (loadFail) html += '<div class="load-fail">其余品牌的车系清单没有读到：直接双击打开网页时读不到本地文件，请用预览地址打开。</div>';
     return html + "</div></div>";
   }

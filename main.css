@@ -587,7 +587,7 @@ button, .linkbtn, .tabs button, .seg button, .side a, input, select, textarea, .
 .cv-head .btn { flex: none; height: 36px; padding: 0 16px; }
 
 /* 指标条：一张卡，竖线分成五格；每格的细横条是这一格数占全部的比例 */
-.cv-kpi { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); overflow: hidden; background: #fff; border: 1px solid var(--rule-2); border-radius: var(--radius); box-shadow: var(--shadow); }
+.cv-kpi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); overflow: hidden; background: #fff; border: 1px solid var(--rule-2); border-radius: var(--radius); box-shadow: var(--shadow); }
 .kpi { min-width: 0; padding: 16px 18px 15px; }
 .kpi + .kpi { border-left: 1px solid var(--rule-2); }
 .kpi-l, .kpi-v, .kpi-s { margin: 0; }
@@ -619,9 +619,8 @@ button, .linkbtn, .tabs button, .seg button, .side a, input, select, textarea, .
 .sw { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 2px; box-shadow: inset 0 0 0 1px rgba(16, 24, 40, 0.06); }
 
 .cv-row { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 14px; align-items: stretch; margin-top: 14px; }
-.cv-col { display: grid; grid-template-rows: auto 1fr; gap: 14px; min-width: 0; }
 .cv-card { min-width: 0; padding: 16px 18px 12px; background: #fff; border: 1px solid var(--rule-2); border-radius: var(--radius); box-shadow: var(--shadow); }
-.cv-row + .cv-card, .cover-in > .cv-card + .cv-card { margin-top: 14px; }
+.cv-row + .cv-row, .cv-row + .cv-card, .cover-in > .cv-card + .cv-card { margin-top: 14px; }
 .cv-h { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 0 0 10px; }
 .cv-h h3 { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 600; }
 .cv-meta { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; color: var(--ink-3); font-size: 12.5px; }
@@ -652,20 +651,25 @@ button, .linkbtn, .tabs button, .seg button, .side a, input, select, textarea, .
 .cv-cat .brands a { color: var(--ink-2); }
 .cv-cat .brands a:hover { color: var(--accent); }
 
-/* 权益形态：一条粗横条 + 逐行数字，每种形态下面跟一行最常见的几条权益 */
-.cv-leg, .cv-exp { margin: 0; padding: 0; list-style: none; }
-.cv-leg li { display: grid; grid-template-columns: 10px minmax(0, 1fr) 64px 44px; align-items: center; column-gap: 10px; row-gap: 3px; padding: 9px 0; border-top: 1px solid var(--rule); }
-.cv-leg li:first-child { margin-top: 10px; }
-.cv-leg .l { color: var(--ink); font-weight: 500; }
-.cv-leg .l .d { margin-left: 8px; color: var(--ink-3); font-size: 12.5px; font-weight: 400; }
-.cv-leg .v { text-align: right; }
-.cv-leg .p { text-align: right; color: var(--ink-3); font-size: 12.5px; }
-.cv-leg .t { grid-column: 2 / -1; display: flex; align-items: baseline; gap: 0 14px; min-width: 0; color: var(--ink-3); font-size: 12.5px; }
-.cv-leg .t .its { min-width: 0; overflow: hidden; flex-wrap: nowrap; }
-.cv-leg .t b { flex: none; font-weight: 400; }
-.cv-cmp-card .cv-meta .sm { display: none; }
+/* 谁在给：一行一个品牌，公示覆盖 + 主要形态；给了什么：六种形态按款数 */
+.cv-brand .c-bar { width: 22%; min-width: 120px; }
+.cv-brand .f { width: 32%; color: var(--ink-3); font-size: 12.5px; }
+.cv-brand .f .its { flex-wrap: nowrap; overflow: hidden; }
+.cv-brand .n1 { width: 84px; }
+.cv-brand td.n1 small { margin-left: 5px; color: var(--ink-3); font-size: 12px; font-weight: 400; }
+.cv-cat td.nm .d { margin-left: 8px; color: var(--ink-3); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.cv-foot { margin: 10px 0 0; color: var(--ink-3); font-size: 12.5px; }
+.cv-more { margin-top: 10px; color: var(--ink-2); font-size: 13px; }
+.cv-more > summary { cursor: pointer; list-style: none; }
+.cv-more > summary::-webkit-details-marker { display: none; }
+.cv-more > summary::before { content: "+ "; font-weight: 600; }
+.cv-more[open] > summary::before { content: "− "; }
+.cv-more .its { margin-top: 8px; row-gap: 6px; }
+.cv-more .it a { color: var(--ink-2); }
+.cv-more .it a:hover { color: var(--accent); }
 
 /* 30 天内到期：按结束日排，横条长短是相对最多那一天 */
+.cv-exp { margin: 0; padding: 0; list-style: none; }
 .cv-exp li { display: grid; grid-template-columns: 76px minmax(0, 1fr) 74px minmax(0, 1.25fr); align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--rule); }
 .cv-exp li:first-child { border-top: 0; }
 .cv-exp .d { font-weight: 600; white-space: nowrap; }
@@ -697,30 +701,11 @@ button, .linkbtn, .tabs button, .seg button, .side a, input, select, textarea, .
 .s-l a { color: var(--ink-2); }
 .s-l a:hover { color: var(--accent); }
 
-/* 板块对比：数字背后一条数据条，长度 = 占本板块的比例 */
-.cv-scroll { overflow-x: auto; }
-.cv-cmp { min-width: 820px; }
-.cv-cmp td { padding-top: 8px; padding-bottom: 8px; }
-.cv-cmp th.num, .cv-cmp td.num { padding-left: 8px; padding-right: 8px; }
-.cv-cmp th:nth-child(2), .cv-cmp td:nth-child(2) { padding-right: 20px; }
-.cv-cmp .sm { display: none; }
-.cv-cmp td.db { position: relative; }
-.cv-cmp td.db i { position: absolute; top: 4px; bottom: 4px; left: 2px; min-width: 3px; border-radius: 3px; background: rgba(31, 79, 184, 0.13); }
-.cv-cmp td.db span { position: relative; }
-.cv-cmp td.db small { margin-left: 4px; color: var(--ink-3); font-size: 12px; }
-.cv-cmp td.is-zero span { color: var(--ink-3); font-weight: 400; }
-.cv-cmp td.zero { color: var(--ink-3); }
-.cv-cmp tr:first-child .nm { color: var(--ink-3); font-weight: 400; }       /* 第一行是整体，淡一点 */
-.cv-cmp tr:first-child + tr td { border-top-color: var(--rule-2); }
+/* ---------- 手机：总览卡片间距、到期行收窄、板块上下排已在上面 760 那段 ---------- */
 
-/* ---------- 中等宽度（品牌栏还在、版心窄）：指标条排 3 + 2，下面两栏改成上下排 ---------- */
+/* ---------- 中等宽度（品牌栏还在、版心窄）：下面两栏改成上下排 ---------- */
 @media (max-width: 1180px) {
-  .cv-kpi { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-  .kpi { grid-column: span 2; }
-  .kpi:nth-child(odd) { border-left: 0; }
-  .kpi:nth-child(4), .kpi:nth-child(5) { grid-column: span 3; border-top: 1px solid var(--rule-2); }
   .cv-row { grid-template-columns: minmax(0, 1fr); }
-  .cv-col { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
   .cv-segs { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 16px; }
   .cv-seg:nth-child(odd) { border-left: 0; padding-left: 0; }
   .cv-seg:nth-child(even) { padding-right: 0; }
@@ -735,52 +720,35 @@ button, .linkbtn, .tabs button, .seg button, .side a, input, select, textarea, .
   .cv-head .desc { font-size: 13px; }
   .cv-head .btn { display: none; }                       /* 手机上“全部车型”就在顶上那条横条里 */
   .cv-kpi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .kpi, .kpi:nth-child(4), .kpi:nth-child(5) { grid-column: auto; padding: 13px 14px 12px; }
-  .kpi:nth-child(3), .kpi:nth-child(4) { border-top: 1px solid var(--rule-2); }
-  .kpi:nth-child(5) { grid-column: 1 / -1; border-top: 1px solid var(--rule-2); border-left: 0; }
+  .kpi { padding: 13px 14px 12px; }
+  .kpi:nth-child(3) { grid-column: 1 / -1; border-top: 1px solid var(--rule-2); border-left: 0; }
   .kpi-v { font-size: 24px; }
   .cv-row { margin-top: 10px; }
-  .cv-row, .cv-col { gap: 10px; }
-  .cv-col { grid-template-columns: minmax(0, 1fr); }
-  .cv-row + .cv-card, .cover-in > .cv-card + .cv-card { margin-top: 10px; }
+  .cv-row, .cv-row + .cv-row, .cv-row + .cv-card, .cover-in > .cv-card + .cv-card { margin-top: 10px; gap: 10px; }
   .cv-card { padding: 14px 14px 10px; border-radius: var(--radius-sm); }
   .cv-t { font-size: 14px; }
   .cv-meta { font-size: 12px; }
-  /* 六类：名称和数字一行，横条一行，品牌一行 */
-  .cv-cat thead { display: none; }
-  .cv-cat, .cv-cat tbody { display: block; }
-  .cv-cat tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px 12px; padding: 11px 0; border-top: 1px solid var(--rule); }
-  .cv-cat tr:first-child { border-top: 0; padding-top: 4px; }
-  .cv-cat td { display: block; padding: 0; border: 0; }
-  .cv-cat td.c-bar { grid-column: 1; grid-row: 2; width: auto; min-width: 0; }
-  .cv-cat td.n1 { grid-column: 2; grid-row: 1; }
+  /* 六类、谁在给、给了什么：名称和数字一行，横条一行，说明一行 */
+  .cv-cat thead, .cv-brand thead { display: none; }
+  .cv-cat, .cv-cat tbody, .cv-brand, .cv-brand tbody { display: block; }
+  .cv-cat tr, .cv-brand tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 7px 12px; padding: 11px 0; border-top: 1px solid var(--rule); }
+  .cv-cat tr:first-child, .cv-brand tr:first-child { border-top: 0; padding-top: 4px; }
+  .cv-cat td, .cv-brand td { display: block; padding: 0; border: 0; }
+  .cv-cat td.c-bar, .cv-brand td.c-bar { grid-column: 1; grid-row: 2; width: auto; min-width: 0; }
+  .cv-cat td.n1, .cv-brand td.n1 { grid-column: 2; grid-row: 1; }
   .cv-cat td.n2 { grid-column: 2; grid-row: 2; color: var(--ink-3); font-weight: 400; }
   .cv-cat td.n2::after { content: " 个品牌"; font-size: 12px; }
-  .cv-cat td.brands { grid-column: 1 / -1; grid-row: 3; }
+  .cv-brand td.f { grid-column: 1 / -1; grid-row: 3; color: var(--ink-3); font-weight: 400; }
+  .cv-brand td.f .its { flex-wrap: wrap; }
+  .cv-cat td.nm .d { display: block; margin-left: 0; }         /* 形态名和说明分两行，别挤成一字一行 */
   .cv-exp li { grid-template-columns: 76px minmax(0, 1fr) 74px; gap: 6px 10px; }
   .cv-exp .b { grid-column: 1 / -1; }
+  .cv-more { margin-top: 8px; }
   /* 分板块：四个板块上下排，各自一行一条线隔开 */
   .cv-segs { grid-template-columns: minmax(0, 1fr); row-gap: 0; }
   .cv-seg, .cv-seg:nth-child(odd), .cv-seg:nth-child(even) { padding: 12px 0; border-left: 0; }
   .cv-seg + .cv-seg, .cv-seg:nth-child(n+3) { border-top: 1px solid var(--rule-2); }
   .s-k dd { font-size: 18px; }
-  .cv-leg .t .its { flex-wrap: wrap; }
-  .cv-leg .l .d { display: block; margin-left: 0; }            /* 形态名和说明分两行，别挤成一字一行 */
   .kpi-s { white-space: normal; }                              /* 格子窄，说明允许折行 */
 }
 
-/* ---------- 平板竖屏到手机（960 以内）：板块对比只写比例、表头用两字简称，一屏放得下、不用左右滑 ---------- */
-@media (max-width: 960px) {
-  .cv-scroll { overflow-x: visible; }
-  .cv-cmp { min-width: 0; font-size: 13px; }
-  .cv-cmp .lg, .cv-cmp-card .cv-meta .lg { display: none; }
-  .cv-cmp .sm, .cv-cmp-card .cv-meta .sm { display: inline; }
-  .cv-cmp th:nth-child(2), .cv-cmp td:nth-child(2) { display: none; }
-  .cv-cmp th, .cv-cmp td { padding-left: 3px; padding-right: 3px; }
-  .cv-cmp th:first-child, .cv-cmp td:first-child { padding-left: 0; }
-  .cv-cmp th:last-child, .cv-cmp td:last-child { padding-right: 0; }
-  .cv-cmp th { font-size: 12px; }
-  .cv-cmp td.db b { display: none; }
-  .cv-cmp td.db small { margin-left: 0; font-size: 13px; }
-  .cv-cmp td.db i { left: 0; }
-}
