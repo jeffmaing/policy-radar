@@ -1092,22 +1092,25 @@
   }
 
   /* ---------- 类别汇总页：这一类权益整体都有哪些（封面六类点进来） ----------
-   * 按品牌集合这一类的全部现行条目：同一品牌里几款车共用的同一条只出现一次，行尾标几款车有；
-   * 品牌按“多少款车有这一类”排，条目按同样规则排。每条行尾是 款数 · 有效期 · 来源级别。 */
-  function catItemHtml(p, cnt) {
-    var pg = polGrade(p), marks = [];
-    if (pg === "B") marks.push("门店");
-    if (p.brandLevel) marks.push("品牌通用");
-    if (p.when && p.when !== "现行") marks.push(esc(p.when));
-    if (cnt > 1) marks.push(cnt + " 款车");
-    var one = p.value && p.title && (p.value === p.title || p.value.indexOf(p.title) === 0 || p.title.indexOf(p.value) === 0);
-    var html = '<div class="pol">';
-    if (one) html += '<p class="v">' + esc(one) + '<span class="mk">' + marks.join('<span aria-hidden="true"> · </span>') + "</span></p>";
-    else html += '<p class="l1"><span class="t">' + esc(p.title) + '</span><span class="mk">' + marks.join('<span aria-hidden="true"> · </span>') + "</span></p>" +
-      (p.value && p.value !== "待确认" ? '<p class="v">' + esc(p.value) + "</p>" : "");
-    return html + "</div>";
-  }
+   * 行情附表式：品牌一行分组行，下面逐条一行，列为 权益 / 有效期 / 款车 / 来源。
+   * 品牌按“多少款车有官方（A 级）权益”排，官方条目排在门店条目前面；同一品牌里几款车共用的同一条只出现一次。 */
+  /* 类别汇总页：一个品牌里同名、同等级的权益并成一行——官网各车型卡片的原话常有出入（"自提车之日起…""自交车之日起…"），
+     按原话逐条列，同一个权益会占好几行。款数取并集；内容写覆盖车型最多的那一种，不止一种时后面标"等 N 种"；
+     有效期不一致时写"最早至 X"。整页按品牌分组，品牌按官方覆盖的款数排 */
   function catHtml(t) {
+    function text(p) { return p.value && p.value !== "待确认" ? String(p.value) : ""; }
+    function whenOf(it) {
+      var ws = Object.keys(it.whens).filter(function (w) { return w && w !== "现行"; }).sort(function (a, c) { return it.whens[c] - it.whens[a]; });
+      if (ws.length < 2) return ws.length ? ws[0] : "—";
+      var end = null;                                          /* 写了结束日的里面最早的一个 */
+      ws.forEach(function (w) {
+        var e = endDate(w);
+        if (!e) return;
+        var d = new Date(e.y, e.m - 1, e.d);
+        if (!end || d < end) end = d;
+      });
+      return end ? "最早至 " + end.getFullYear() + "-" + pad2(end.getMonth() + 1) + "-" + pad2(end.getDate()) : ws[0];
+    }
     var brands = {};
     D.models.forEach(function (m) {
       policiesOf(m).forEach(function (p) {
@@ -1116,34 +1119,49 @@
         b.models[m.id] = 1;
         var off = polGrade(p) === "A" || polGrade(p) === "AB";
         if (off) b.offModels[m.id] = 1;
-        var it = b.items[polKey(p)] = b.items[polKey(p)] || { p: p, models: {}, off: off };
+        var k = polGrade(p) + "|" + p.title;
+        var it = b.items[k] = b.items[k] || { title: p.title, grade: polGrade(p), models: {}, off: off, vals: Object.create(null), whens: Object.create(null) };
         it.models[m.id] = 1;
         if (off) it.off = true;
+        if (text(p)) it.vals[text(p)] = (it.vals[text(p)] || 0) + 1;
+        it.whens[p.when || ""] = (it.whens[p.when || ""] || 0) + 1;
       });
     });
     var rows = Object.keys(brands).map(function (bid) {
       var b = brands[bid];
       return { b: brand(bid), mc: Object.keys(b.models).length, offMc: Object.keys(b.offModels).length,
-        items: Object.keys(b.items).map(function (k) { return { p: b.items[k].p, c: Object.keys(b.items[k].models).length, off: b.items[k].off }; }) };
+        items: Object.keys(b.items).map(function (k) {
+          var it = b.items[k], vs = Object.keys(it.vals).sort(function (a, c) { return it.vals[c] - it.vals[a]; });
+          return { title: it.title, grade: it.grade, v: vs[0] || "", n: vs.length, c: Object.keys(it.models).length, off: it.off, when: whenOf(it) };
+        }) };
     }).filter(function (r) { return r.b; })
       .sort(function (a, c) { return c.offMc - a.offMc || c.mc - a.mc || (a.b.name < c.b.name ? -1 : 1); });
     var totM = {}, totI = 0;
     rows.forEach(function (r) {
-      r.items.sort(function (x, y) { return (y.off ? 1 : 0) - (x.off ? 1 : 0) || y.c - x.c || (x.p.title < y.p.title ? -1 : 1); });
+      r.items.sort(function (x, y) { return (y.off ? 1 : 0) - (x.off ? 1 : 0) || y.c - x.c || (x.title < y.title ? -1 : 1); });
       totI += r.items.length;
       Object.keys(brands[r.b.id].models).forEach(function (k) { totM[k] = 1; });
     });
     var html = '<div class="det"><p class="crumb"><span><a href="#/">总览</a><span class="sep" aria-hidden="true">›</span><a href="#/models">全部车型</a><span class="sep" aria-hidden="true">›</span>' + esc(D.types[t]) + "</span></p>";
     html += "<h2>" + esc(D.types[t]) + (D.typeNotes && D.typeNotes[t] ? '<span class="imp">' + esc(D.typeNotes[t]) + "</span>" : "") + "</h2>";
     html += '<p class="meta"><span>' + rows.length + " 个品牌有这类权益</span><span>涉及 " + Object.keys(totM).length + " 款车</span><span>共 " + totI + " 项</span><span>数据截至 " + esc(D.asOf) + "</span></p>";
-    html += '<div class="catv-list">';
+    html += '<div class="catv"><table class="cat-t"><thead><tr><th>权益</th><th>有效期</th><th class="num">款车</th><th class="num">来源</th></tr></thead><tbody>';
     rows.forEach(function (r) {
-      html += '<section class="d-card"><div class="d-h"><h3><a href="#/brand/' + r.b.id + '">' + esc(r.b.name) + "</a></h3>" +
-        '<span class="d-when">' + r.mc + " 款车 · " + r.items.length + " 项</span></div><div class=\"d-b\">" +
-        r.items.map(function (it) { return catItemHtml(it.p, it.c); }).join("") + "</div></section>";
+      html += '<tr class="cat-b"><th colspan="4" scope="rowgroup"><a href="#/brand/' + r.b.id + '">' + esc(r.b.name) + "</a><span>" + r.mc + " 款车 · " + r.items.length + " 项</span></th></tr>";
+      r.items.forEach(function (it) {
+        var tl = String(it.title || ""), body;
+        if (it.v && (!tl || it.v === tl || it.v.indexOf(tl) === 0 || tl.indexOf(it.v) === 0)) body = '<span class="v">' + esc(it.v) + "</span>";   /* 内容已带着标题的，只写内容 */
+        else body = '<span class="t">' + esc(tl) + "</span>" + (it.v ? '<span class="v">' + esc(it.v) + "</span>" : "");
+        if (it.n > 1) body += '<span class="n">等 ' + it.n + " 种</span>";
+        html += "<tr>" +
+          '<td class="c-p">' + body + "</td>" +
+          '<td class="c-w">' + esc(it.when) + "</td>" +
+          '<td class="num c-c">' + it.c + "</td>" +
+          '<td class="c-g"><span class="g">' + (GRADE_LABEL[it.grade] || "—") + "</span></td></tr>";
+      });
     });
-    if (!rows.length) html = '<div class="det"><p class="crumb"><span><a href="#/">总览</a></span></p><h2>' + esc(D.types[t]) + '</h2><p class="meta">现行的官方政策里没有查到这一类。</p>';
-    return html + "</div></div>";
+    if (!rows.length) html += '<tr><td colspan="4" class="c-p">现行的官方政策里没有查到这一类。</td></tr>';
+    return html + "</tbody></table></div></div>";
   }
 
   /* ---------- 分享表 ---------- */

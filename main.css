@@ -276,16 +276,38 @@ input[type="checkbox"] { width: 15px; height: 15px; margin: 0; flex: none; accen
 .d-card .pol .v { margin: 2px 0 0; font-size: 14.5px; line-height: 1.42; }
 .d-card .pol .v .mk { margin-left: 8px; }
 
-/* 类别汇总页：这一类权益整体都有哪些，一个品牌一块，逐块上下排 */
-.catv-list { margin-top: 14px; }
-.catv-list .d-card + .d-card { margin-top: 12px; }
-.catv-list .d-h h3 { font-size: 15px; }
-.catv-list .d-h h3 a { color: var(--ink); }
-.catv-list .d-h h3 a:hover { color: var(--accent); }
-.catv-list .pol .l1 { margin: 0; }
-.catv-list .pol .l1 .t { font-weight: 600; }
-.catv-list .pol .l1 .mk { margin-left: 8px; color: var(--ink-3); font-weight: 400; }
-.catv-list .pol .v .mk { color: var(--ink-3); font-weight: 400; }
+/* 类别汇总页：行情附表式——品牌分组行 + 细线行，列：权益 / 有效期 / 款车 / 来源 */
+.catv { margin-top: 14px; }
+.cat-t { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.cat-t thead th { padding: 0 10px 7px 0; color: var(--ink-3); font-size: 12px; font-weight: 500; text-align: left; white-space: nowrap; }
+.cat-t thead th.num, .cat-t td.num { text-align: right; }
+.cat-t td, .cat-t tr.cat-b th { padding: 9px 10px 9px 0; border-top: 1px solid var(--rule); vertical-align: top; }
+.cat-t tbody tr:not(.cat-b) { transition: background-color 0.15s ease-out; }
+.cat-t tbody tr:not(.cat-b):hover { background: var(--hover); }
+.cat-t tr.cat-b th { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 12px; font-weight: 600; text-align: left; }
+.cat-t tr.cat-b:first-child th { border-top: 0; padding-top: 2px; }
+.cat-t tr.cat-b th a { color: var(--ink); }
+.cat-t tr.cat-b th a:hover { color: var(--accent); }
+.cat-t tr.cat-b th span { color: var(--ink-3); font-size: 12.5px; font-weight: 400; }
+.cat-t td.c-p { min-width: 0; }
+.cat-t td.c-p .t { display: block; font-weight: 600; }
+.cat-t td.c-p .v { display: block; margin-top: 2px; color: var(--ink-2); font-size: 13.5px; line-height: 1.5; }
+.cat-t td.c-p .n { margin-left: 6px; color: var(--ink-3); font-size: 12.5px; }
+.cat-t td.c-w { white-space: nowrap; color: var(--ink-3); font-size: 12.5px; }
+.cat-t td.num { white-space: nowrap; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.cat-t .g { display: inline-flex; padding: 2px 9px; border: 1px solid var(--rule-2); border-radius: 999px; background: var(--panel); color: var(--ink-2); font-size: 12px; line-height: 1.4; }
+@media (max-width: 760px) {
+  .cat-t thead { display: none; }
+  .cat-t, .cat-t tbody { display: block; }
+  .cat-t td, .cat-t tr.cat-b th { padding: 8px 0 8px; }
+  .cat-t tr.cat-b th { padding: 12px 0 8px; }
+  .cat-t tbody tr:not(.cat-b) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 12px; }
+  .cat-t td.c-p { grid-column: 1 / -1; }
+  .cat-t td.c-w { grid-column: 1; grid-row: 2; }
+  .cat-t td.num.c-c { grid-column: 2; grid-row: 2; }
+  .cat-t td.num.c-c::after { content: " 款"; color: var(--ink-3); font-size: 12.5px; }
+  .cat-t td.c-g { grid-column: 3; grid-row: 2; }
+}
 .d-card .pol .who { margin: 3px 0 0; font-size: 14.5px; gap: 10px; }
 .d-card .pol .who .w-k { width: 3.6em; font-size: 12.5px; }
 .d-card .pol .brief { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; }
