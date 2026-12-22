@@ -240,17 +240,21 @@
     if (!MX[m.id]) {
       var pols = basePolicies(m).filter(function (p) { return p.status !== "ended"; }), mx = {}, todo = [];
       TYPE_ORDER.forEach(function (t) {
-        var ls = pols.filter(function (p) { return p.type === t; }), cells = [], live = false;
+        var ls = pols.filter(function (p) { return p.type === t; }), cells = [], vals = [], live = false;
         ls.forEach(function (p) {
           if (p.status !== "active") return;
           live = true;
           var c = p.cell === undefined ? p.value : p.cell;
-          if (!c) return;
+          if (!c) {                                                  /* 没写简短说法但内容是现成的（置换补贴 20,000 元这种）：留着当退路，不记成“待确认” */
+            if (p.value && p.value !== "待确认") vals.push(p.value.length > 60 ? p.value.slice(0, 58) + "…" : p.value);
+            return;
+          }
           if (c.length > 60) c = c.slice(0, 58) + "…";
           cells.push(c);
         });
         if (cells.length) mx[t] = capCell(uniq(cells).join("；"));
         else if (t === "new" && m.perkNote && live) mx[t] = m.perkNote;
+        else if (vals.length) mx[t] = capCell(uniq(vals).join("；"));
         else { mx[t] = ls.length ? "待确认" : "—"; if (ls.length) todo.push(t); }
       });
       if (m.perkNote && mx.new && mx.new !== m.perkNote) mx.new = capCell(mx.new + "；另有 " + m.perkNote);
